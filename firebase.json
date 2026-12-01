@@ -14,6 +14,21 @@
     ]
   },
   "firestore": {
-    "rules": "firestore.rules"
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json",
+    "location": "asia-south1"
+  },
+  "auth": {
+    "providers": {
+      "emailPassword": true,
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "Bhudev Business Group",
+        "supportEmail": "mjaisystems@gmail.com",
+        "authorizedRedirectUris": [
+          "https://bhudev-business-group.firebaseapp.com/__/auth/handler",
+          "http://localhost:5173"
+        ]
+      }
+    }
   }
 }

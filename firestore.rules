@@ -1,87 +1,518 @@
 rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model — Bhudev Business Group
+// ===============================================================
+//
+// Collection: settings
+// Document ID: config
+// Fields:
+//   - approvalMode: string (required, 'auto' | 'manual')
+//   - updatedAt: string (required, ISO-8601 timestamp, 1..64 chars)
+//   - updatedBy: string (required, admin email or 'admin', 1..200 chars)
+//
+// Collection: admins
+// Document ID: {uid} (Firebase Auth UID)
+// Fields:
+//   - Optional admin metadata map (<= 10 keys); managed strictly by admins.
+//
+// Collection: public_directory
+// Document ID: {businessId}
+// Fields (22 required):
+//   - id: string (required, == businessId, 1..100 chars, immutable)
+//   - ownerUid: string (required, 1..128 chars, immutable for owners)
+//   - ownerName: string (required, 1..120 chars)
+//   - businessName: string (required, 1..150 chars)
+//   - tagline: string (required, 0..250 chars)
+//   - category: string (required, 1..100 chars)
+//   - services: list<string> (required, <= 20 items, each <= 120 chars)
+//   - keywords: list<string> (required, <= 25 items, each <= 80 chars)
+//   - description: string (required, 0..5000 chars)
+//   - city: string (required, 0..100 chars)
+//   - area: string (required, 0..100 chars)
+//   - state: string (required, 0..100 chars)
+//   - pincode: string (required, 0..20 chars)
+//   - whatsapp: string (required, 0..30 chars)
+//   - phone: string (required, 0..30 chars)
+//   - samajChapter: string (required, 0..120 chars)
+//   - establishedYear: string (required, 0..20 chars)
+//   - logoUrl: string (required, /images/..., https?://..., or data:image/(webp|jpeg|png);base64,..., <= 350000 chars)
+//   - featured: bool (required; owners cannot set true or modify)
+//   - aadhaarVerified: bool (required; must be true for owner writes)
+//   - searchCorpus: string (required, 0..10000 chars)
+//   - updatedAt: string (required, 1..64 chars)
+//
+// Collection: businesses
+// Document ID: {businessId}
+// Fields:
+//   - All 22 public summary fields above (except logoUrl/galleryUrls/etc.) plus:
+//   - ownerEmail: string (optional, 0..200 chars, immutable for owners)
+//   - address: string (required, 0..500 chars)
+//   - email: string (required, 0..200 chars)
+//   - website: string (required, 0..300 chars)
+//   - galleryUrls: list<string> (required, <= 3 items, each valid image value <= 450000 chars)
+//   - status: string (required, 'approved' | 'pending' | 'changes_requested' | 'rejected')
+//   - featured: bool (required; false on owner create, immutable for owners)
+//   - hasPendingEdit: bool (optional)
+//   - pendingDraft: map | null (optional; strictly bounded 24-key draft payload)
+//   - adminFeedback: string (optional, 0..1000 chars)
+//   - aadhaarVerified: bool (required)
+//   - aadhaarVerification: map (required; verified, matchedName, confidence, last4Digits, method, optional reason/verifiedAt)
+//   - createdAt: string (required, 1..64 chars, immutable)
+//   - updatedAt: string (required, 1..64 chars)
+//   - approvedAt: string | null (optional, <= 64 chars)
+//
+// Collection: vetting_private
+// Document ID: {businessId}
+// Fields (5 required):
+//   - ownerUid: string (required, 1..128 chars, immutable)
+//   - ownerName: string (required, 1..120 chars)
+//   - reason: string (required, 0..500 chars)
+//   - submittedImage: string (required, valid image value <= 800000 chars)
+//   - createdAt: string (required, 1..64 chars, immutable)
+//
+// ===============================================================
+
 service cloud.firestore {
   match /databases/{database}/documents {
-    function isSignedIn() {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
       return request.auth != null;
     }
 
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.ownerUid;
+    }
+
+    function uidUnchanged() {
+      return !('ownerUid' in request.resource.data) ||
+        request.resource.data.ownerUid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('ownerUid' in request.resource.data) ||
+        request.resource.data.ownerUid == resource.data.ownerUid;
+    }
+
     function isAdmin() {
-      return isSignedIn() &&
+      return isAuthenticated() &&
         exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
 
+    // Defaults to 'auto' when settings/config does not exist or lacks approvalMode.
     function isAutoApproveOn() {
       return !exists(/databases/$(database)/documents/settings/config) ||
-        get(/databases/$(database)/documents/settings/config).data.approvalMode == 'auto';
+        get(/databases/$(database)/documents/settings/config).data.get('approvalMode', 'auto') == 'auto';
     }
 
-    // Site-wide settings (approvalMode: 'auto' | 'manual')
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidDateString(dateStr) {
+      return dateStr is string &&
+        dateStr.size() >= 10 &&
+        dateStr.size() <= 64 &&
+        dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*Z?$");
+    }
+
+    function isValidImageValue(val, maxLen) {
+      return val is string &&
+        val.size() > 0 &&
+        val.size() <= maxLen &&
+        (
+          val.matches("^/images/[a-zA-Z0-9._-]+$") ||
+          val.matches("^https?://.*") ||
+          (val.size() >= 23 && (
+            val[0:23] == 'data:image/webp;base64,' ||
+            val[0:23] == 'data:image/jpeg;base64,' ||
+            val[0:22] == 'data:image/png;base64,'
+          ))
+        );
+    }
+
+    function isStrAt(arr, idx, maxLen) {
+      return arr.size() <= idx || (arr[idx] is string && arr[idx].size() <= maxLen);
+    }
+
+    function isValidServicesList(arr) {
+      return arr is list &&
+        arr.size() <= 20 &&
+        isStrAt(arr, 0, 120) && isStrAt(arr, 1, 120) && isStrAt(arr, 2, 120) &&
+        isStrAt(arr, 3, 120) && isStrAt(arr, 4, 120) && isStrAt(arr, 5, 120) &&
+        isStrAt(arr, 6, 120) && isStrAt(arr, 7, 120) && isStrAt(arr, 8, 120) &&
+        isStrAt(arr, 9, 120) && isStrAt(arr, 10, 120) && isStrAt(arr, 11, 120) &&
+        isStrAt(arr, 12, 120) && isStrAt(arr, 13, 120) && isStrAt(arr, 14, 120) &&
+        isStrAt(arr, 15, 120) && isStrAt(arr, 16, 120) && isStrAt(arr, 17, 120) &&
+        isStrAt(arr, 18, 120) && isStrAt(arr, 19, 120);
+    }
+
+    function isValidKeywordsList(arr) {
+      return arr is list &&
+        arr.size() <= 25 &&
+        isStrAt(arr, 0, 80) && isStrAt(arr, 1, 80) && isStrAt(arr, 2, 80) &&
+        isStrAt(arr, 3, 80) && isStrAt(arr, 4, 80) && isStrAt(arr, 5, 80) &&
+        isStrAt(arr, 6, 80) && isStrAt(arr, 7, 80) && isStrAt(arr, 8, 80) &&
+        isStrAt(arr, 9, 80) && isStrAt(arr, 10, 80) && isStrAt(arr, 11, 80) &&
+        isStrAt(arr, 12, 80) && isStrAt(arr, 13, 80) && isStrAt(arr, 14, 80) &&
+        isStrAt(arr, 15, 80) && isStrAt(arr, 16, 80) && isStrAt(arr, 17, 80) &&
+        isStrAt(arr, 18, 80) && isStrAt(arr, 19, 80) && isStrAt(arr, 20, 80) &&
+        isStrAt(arr, 21, 80) && isStrAt(arr, 22, 80) && isStrAt(arr, 23, 80) &&
+        isStrAt(arr, 24, 80);
+    }
+
+    function isValidGalleryList(urls) {
+      return urls is list &&
+        urls.size() <= 3 &&
+        (urls.size() < 1 || isValidImageValue(urls[0], 450000)) &&
+        (urls.size() < 2 || isValidImageValue(urls[1], 450000)) &&
+        (urls.size() < 3 || isValidImageValue(urls[2], 450000));
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidSettings(data) {
+      return hasOnlyAllowedFields(data, ['approvalMode', 'updatedAt', 'updatedBy']) &&
+        hasRequiredFields(data, ['approvalMode', 'updatedAt', 'updatedBy']) &&
+        data.approvalMode in ['auto', 'manual'] &&
+        isValidDateString(data.updatedAt) &&
+        isBoundedString(data.updatedBy, 1, 200);
+    }
+
+    function isValidAadhaarVerification(av) {
+      return av is map &&
+        hasOnlyAllowedFields(av, ['verified', 'matchedName', 'confidence', 'last4Digits', 'reason', 'method', 'verifiedAt']) &&
+        hasRequiredFields(av, ['verified', 'matchedName', 'confidence', 'last4Digits', 'method']) &&
+        av.verified is bool &&
+        isBoundedString(av.matchedName, 0, 120) &&
+        av.confidence is number && av.confidence >= 0 && av.confidence <= 100 &&
+        isBoundedString(av.last4Digits, 0, 4) &&
+        av.method in ['client-ocr', 'manual-review'] &&
+        (!('reason' in av) || isBoundedString(av.reason, 0, 500)) &&
+        (!('verifiedAt' in av) || av.verifiedAt == null || isValidDateString(av.verifiedAt));
+    }
+
+    function isValidPublicDirectory(data, businessId) {
+      let allowed = [
+        'id', 'ownerUid', 'ownerName', 'businessName', 'tagline', 'category',
+        'services', 'keywords', 'description', 'city', 'area', 'state', 'pincode',
+        'whatsapp', 'phone', 'samajChapter', 'establishedYear', 'logoUrl',
+        'featured', 'aadhaarVerified', 'searchCorpus', 'updatedAt'
+      ];
+      return hasOnlyAllowedFields(data, allowed) &&
+        hasRequiredFields(data, allowed) &&
+        data.id == businessId &&
+        isBoundedString(data.id, 1, 100) &&
+        isBoundedString(data.ownerUid, 1, 128) &&
+        isBoundedString(data.ownerName, 1, 120) &&
+        isBoundedString(data.businessName, 1, 150) &&
+        isBoundedString(data.tagline, 0, 250) &&
+        isBoundedString(data.category, 1, 100) &&
+        isValidServicesList(data.services) &&
+        isValidKeywordsList(data.keywords) &&
+        isBoundedString(data.description, 0, 5000) &&
+        isBoundedString(data.city, 0, 100) &&
+        isBoundedString(data.area, 0, 100) &&
+        isBoundedString(data.state, 0, 100) &&
+        isBoundedString(data.pincode, 0, 20) &&
+        isBoundedString(data.whatsapp, 0, 30) &&
+        isBoundedString(data.phone, 0, 30) &&
+        isBoundedString(data.samajChapter, 0, 120) &&
+        isBoundedString(data.establishedYear, 0, 20) &&
+        isValidImageValue(data.logoUrl, 350000) &&
+        data.featured is bool &&
+        data.aadhaarVerified is bool &&
+        isBoundedString(data.searchCorpus, 0, 10000) &&
+        isValidDateString(data.updatedAt);
+    }
+
+    function isValidPendingDraft(draft) {
+      let allowed = [
+        'ownerName', 'businessName', 'tagline', 'category', 'services', 'keywords',
+        'description', 'city', 'area', 'state', 'pincode', 'address', 'whatsapp',
+        'phone', 'email', 'website', 'establishedYear', 'samajChapter', 'logoUrl',
+        'galleryUrls', 'aadhaarVerified', 'aadhaarVerification', 'searchCorpus', 'submittedAt'
+      ];
+      return draft is map &&
+        hasOnlyAllowedFields(draft, allowed) &&
+        hasRequiredFields(draft, allowed) &&
+        isBoundedString(draft.ownerName, 1, 120) &&
+        isBoundedString(draft.businessName, 1, 150) &&
+        isBoundedString(draft.tagline, 0, 250) &&
+        isBoundedString(draft.category, 1, 100) &&
+        isValidServicesList(draft.services) &&
+        isValidKeywordsList(draft.keywords) &&
+        isBoundedString(draft.description, 0, 5000) &&
+        isBoundedString(draft.city, 0, 100) &&
+        isBoundedString(draft.area, 0, 100) &&
+        isBoundedString(draft.state, 0, 100) &&
+        isBoundedString(draft.pincode, 0, 20) &&
+        isBoundedString(draft.address, 0, 500) &&
+        isBoundedString(draft.whatsapp, 0, 30) &&
+        isBoundedString(draft.phone, 0, 30) &&
+        isBoundedString(draft.email, 0, 200) &&
+        isBoundedString(draft.website, 0, 300) &&
+        isBoundedString(draft.establishedYear, 0, 20) &&
+        isBoundedString(draft.samajChapter, 0, 120) &&
+        isValidImageValue(draft.logoUrl, 350000) &&
+        isValidGalleryList(draft.galleryUrls) &&
+        draft.aadhaarVerified is bool &&
+        isValidAadhaarVerification(draft.aadhaarVerification) &&
+        isBoundedString(draft.searchCorpus, 0, 10000) &&
+        isValidDateString(draft.submittedAt);
+    }
+
+    function isValidBusiness(data, businessId) {
+      let allowed = [
+        'id', 'ownerUid', 'ownerEmail', 'ownerName', 'businessName', 'tagline',
+        'category', 'services', 'keywords', 'description', 'city', 'area', 'state',
+        'pincode', 'address', 'whatsapp', 'phone', 'email', 'website',
+        'establishedYear', 'samajChapter', 'logoUrl', 'galleryUrls', 'status',
+        'featured', 'hasPendingEdit', 'pendingDraft', 'adminFeedback',
+        'aadhaarVerified', 'aadhaarVerification', 'searchCorpus',
+        'createdAt', 'updatedAt', 'approvedAt'
+      ];
+      let required = [
+        'id', 'ownerUid', 'ownerName', 'businessName', 'tagline', 'category',
+        'services', 'keywords', 'description', 'city', 'area', 'state', 'pincode',
+        'address', 'whatsapp', 'phone', 'email', 'website', 'establishedYear',
+        'samajChapter', 'logoUrl', 'galleryUrls', 'status', 'featured',
+        'aadhaarVerified', 'aadhaarVerification', 'searchCorpus', 'createdAt', 'updatedAt'
+      ];
+      return hasOnlyAllowedFields(data, allowed) &&
+        hasRequiredFields(data, required) &&
+        data.id == businessId &&
+        isBoundedString(data.id, 1, 100) &&
+        isBoundedString(data.ownerUid, 1, 128) &&
+        (!('ownerEmail' in data) || isBoundedString(data.ownerEmail, 0, 200)) &&
+        isBoundedString(data.ownerName, 1, 120) &&
+        isBoundedString(data.businessName, 1, 150) &&
+        isBoundedString(data.tagline, 0, 250) &&
+        isBoundedString(data.category, 1, 100) &&
+        isValidServicesList(data.services) &&
+        isValidKeywordsList(data.keywords) &&
+        isBoundedString(data.description, 0, 5000) &&
+        isBoundedString(data.city, 0, 100) &&
+        isBoundedString(data.area, 0, 100) &&
+        isBoundedString(data.state, 0, 100) &&
+        isBoundedString(data.pincode, 0, 20) &&
+        isBoundedString(data.address, 0, 500) &&
+        isBoundedString(data.whatsapp, 0, 30) &&
+        isBoundedString(data.phone, 0, 30) &&
+        isBoundedString(data.email, 0, 200) &&
+        isBoundedString(data.website, 0, 300) &&
+        isBoundedString(data.establishedYear, 0, 20) &&
+        isBoundedString(data.samajChapter, 0, 120) &&
+        isValidImageValue(data.logoUrl, 350000) &&
+        isValidGalleryList(data.galleryUrls) &&
+        data.status in ['approved', 'pending', 'changes_requested', 'rejected'] &&
+        data.featured is bool &&
+        (!('hasPendingEdit' in data) || data.hasPendingEdit is bool) &&
+        (!('pendingDraft' in data) || data.pendingDraft == null || isValidPendingDraft(data.pendingDraft)) &&
+        (!('adminFeedback' in data) || isBoundedString(data.adminFeedback, 0, 1000)) &&
+        data.aadhaarVerified is bool &&
+        isValidAadhaarVerification(data.aadhaarVerification) &&
+        isBoundedString(data.searchCorpus, 0, 10000) &&
+        isValidDateString(data.createdAt) &&
+        isValidDateString(data.updatedAt) &&
+        (!('approvedAt' in data) || data.approvedAt == null || isValidDateString(data.approvedAt));
+    }
+
+    function isValidVettingPrivate(data) {
+      let allowed = ['ownerUid', 'ownerName', 'reason', 'submittedImage', 'createdAt'];
+      return hasOnlyAllowedFields(data, allowed) &&
+        hasRequiredFields(data, allowed) &&
+        isBoundedString(data.ownerUid, 1, 128) &&
+        isBoundedString(data.ownerName, 1, 120) &&
+        isBoundedString(data.reason, 0, 500) &&
+        isValidImageValue(data.submittedImage, 800000) &&
+        isValidDateString(data.createdAt);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Site-wide settings (publicly readable; only admins can modify config)
     match /settings/{docId} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow create, update: if isAdmin() &&
+        docId == 'config' &&
+        isValidSettings(request.resource.data);
+      allow delete: if isAdmin();
     }
 
-    // Admin whitelist
+    // Admin whitelist (users can only read their own record; only admins can write)
     match /admins/{uid} {
-      allow read: if isSignedIn() && request.auth.uid == uid;
-      allow write: if isAdmin();
+      allow read: if isOwner(uid) || isAdmin();
+      allow create, update: if isAdmin() && request.resource.data.keys().size() <= 10;
+      allow delete: if isAdmin();
     }
 
-    // Public searchable directory summaries (1 doc per live business)
-    // Owners can write their own public entry ONLY when auto-approve mode is active AND aadhaarVerified is true.
+    // Public searchable directory summaries (publicly readable; no PII/private vetting data)
+    // Owners can write their own entry ONLY in auto-approve mode with verified Aadhaar and an approved business doc.
     match /public_directory/{businessId} {
       allow read: if true;
-      allow create, update: if isAdmin() || (
-        isSignedIn() &&
+
+      allow create: if (isAdmin() && isValidPublicDirectory(request.resource.data, businessId)) || (
+        isAuthenticated() &&
+        uidUnchanged() &&
         request.resource.data.ownerUid == request.auth.uid &&
         request.resource.data.aadhaarVerified == true &&
-        isAutoApproveOn()
+        request.resource.data.featured == false &&
+        isAutoApproveOn() &&
+        isValidPublicDirectory(request.resource.data, businessId) &&
+        exists(/databases/$(database)/documents/businesses/$(businessId)) &&
+        get(/databases/$(database)/documents/businesses/$(businessId)).data.ownerUid == request.auth.uid &&
+        get(/databases/$(database)/documents/businesses/$(businessId)).data.status == 'approved' &&
+        get(/databases/$(database)/documents/businesses/$(businessId)).data.aadhaarVerified == true
       );
-      allow delete: if isAdmin() || (
-        isSignedIn() && resource.data.ownerUid == request.auth.uid
+
+      allow update: if (isAdmin() && isValidPublicDirectory(request.resource.data, businessId) && areImmutableFieldsUnchanged(['id'])) || (
+        isAuthenticated() &&
+        isDocOwner() &&
+        uidNotModified() &&
+        areImmutableFieldsUnchanged(['id', 'ownerUid', 'featured']) &&
+        request.resource.data.aadhaarVerified == true &&
+        isAutoApproveOn() &&
+        isValidPublicDirectory(request.resource.data, businessId) &&
+        exists(/databases/$(database)/documents/businesses/$(businessId)) &&
+        get(/databases/$(database)/documents/businesses/$(businessId)).data.ownerUid == request.auth.uid &&
+        get(/databases/$(database)/documents/businesses/$(businessId)).data.status == 'approved' &&
+        get(/databases/$(database)/documents/businesses/$(businessId)).data.aadhaarVerified == true
       );
+
+      allow delete: if isAdmin() || isDocOwner();
     }
 
     // Full business profiles
     match /businesses/{businessId} {
       allow read: if resource.data.status == 'approved'
         || isAdmin()
-        || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
+        || isDocOwner();
 
-      allow create: if isSignedIn()
-        && request.resource.data.ownerUid == request.auth.uid
-        && request.resource.data.aadhaarVerified == true
-        && (
-          (isAutoApproveOn() && request.resource.data.status == 'approved') ||
-          (!isAutoApproveOn() && request.resource.data.status == 'pending')
-        );
-
-      allow update: if isAdmin() || (
-        isSignedIn()
-        && resource.data.ownerUid == request.auth.uid
-        && request.resource.data.ownerUid == request.auth.uid
-        && (
-          (isAutoApproveOn() && request.resource.data.status == 'approved') ||
-          (!isAutoApproveOn() && (
-            request.resource.data.status == 'pending' ||
-            request.resource.data.status == 'approved'
-          ))
+      allow create: if (isAdmin() && isValidBusiness(request.resource.data, businessId)) || (
+        isAuthenticated() &&
+        uidUnchanged() &&
+        request.resource.data.ownerUid == request.auth.uid &&
+        request.resource.data.featured == false &&
+        request.resource.data.get('hasPendingEdit', false) == false &&
+        request.resource.data.get('pendingDraft', null) == null &&
+        request.resource.data.get('adminFeedback', '') == '' &&
+        isValidBusiness(request.resource.data, businessId) &&
+        (
+          (
+            isAutoApproveOn() &&
+            request.resource.data.status == 'approved' &&
+            request.resource.data.aadhaarVerified == true &&
+            request.resource.data.aadhaarVerification.verified == true
+          ) || (
+            !isAutoApproveOn() &&
+            request.resource.data.status == 'pending' &&
+            (!request.resource.data.aadhaarVerified || request.resource.data.aadhaarVerification.verified == true)
+          )
         )
       );
 
-      allow delete: if isAdmin() || (
-        isSignedIn() && resource.data.ownerUid == request.auth.uid
+      allow update: if (
+        isAdmin() &&
+        areImmutableFieldsUnchanged(['id', 'createdAt']) &&
+        isValidBusiness(request.resource.data, businessId)
+      ) || (
+        isAuthenticated() &&
+        isDocOwner() &&
+        uidNotModified() &&
+        areImmutableFieldsUnchanged(['id', 'ownerUid', 'featured', 'createdAt']) &&
+        request.resource.data.get('ownerEmail', '') == resource.data.get('ownerEmail', '') &&
+        isValidBusiness(request.resource.data, businessId) &&
+        (
+          // Case 1: Auto-Approve Mode
+          (
+            isAutoApproveOn() &&
+            request.resource.data.get('hasPendingEdit', false) == false &&
+            request.resource.data.get('pendingDraft', null) == null &&
+            (
+              (resource.data.status == 'rejected' && request.resource.data.status == 'rejected') ||
+              (
+                resource.data.status in ['approved', 'pending', 'changes_requested'] &&
+                request.resource.data.status == 'approved' &&
+                request.resource.data.aadhaarVerified == true &&
+                request.resource.data.aadhaarVerification.verified == true
+              )
+            )
+          ) ||
+          // Case 2: Manual Mode on an already-live listing -> draft fields only
+          (
+            !isAutoApproveOn() &&
+            resource.data.status == 'approved' &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hasPendingEdit', 'pendingDraft', 'updatedAt']) &&
+            request.resource.data.hasPendingEdit == true &&
+            request.resource.data.pendingDraft != null
+          ) ||
+          // Case 3: Manual Mode on a non-live listing -> stays pending
+          (
+            !isAutoApproveOn() &&
+            resource.data.status in ['pending', 'changes_requested'] &&
+            request.resource.data.status == 'pending' &&
+            request.resource.data.get('hasPendingEdit', false) == false &&
+            request.resource.data.get('pendingDraft', null) == null &&
+            (!request.resource.data.aadhaarVerified || request.resource.data.aadhaarVerification.verified == true)
+          )
+        )
       );
+
+      allow delete: if isAdmin() || isDocOwner();
     }
 
-    // Private vetting metadata (never publicly readable)
+    // Private vetting metadata (never publicly readable; contains Aadhaar verification image)
     match /vetting_private/{businessId} {
-      allow read: if isAdmin() || (
-        isSignedIn() && resource.data.ownerUid == request.auth.uid
+      allow read: if isAdmin() || isDocOwner();
+
+      allow create: if isAuthenticated() &&
+        uidUnchanged() &&
+        request.resource.data.ownerUid == request.auth.uid &&
+        isValidVettingPrivate(request.resource.data);
+
+      allow update: if (
+        isAdmin() &&
+        areImmutableFieldsUnchanged(['ownerUid', 'createdAt']) &&
+        isValidVettingPrivate(request.resource.data)
+      ) || (
+        isAuthenticated() &&
+        isDocOwner() &&
+        uidNotModified() &&
+        areImmutableFieldsUnchanged(['ownerUid', 'createdAt']) &&
+        isValidVettingPrivate(request.resource.data)
       );
-      allow create, update: if isSignedIn() &&
-        request.resource.data.ownerUid == request.auth.uid;
+
       allow delete: if isAdmin();
+    }
+
+    // Default deny for all other paths
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }
