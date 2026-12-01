@@ -347,39 +347,47 @@ export async function fetchMyBusinesses(uid) {
 // ============================================================
 
 function sanitizeBusinessInput(data) {
-  const services = Array.isArray(data.services)
-    ? data.services
-    : String(data.services || '')
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
+  const services = (
+    Array.isArray(data.services)
+      ? data.services
+      : String(data.services || '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+  )
+    .slice(0, 20)
+    .map((s) => String(s).slice(0, 120));
 
-  const keywords = Array.isArray(data.keywords)
-    ? data.keywords
-    : String(data.keywords || '')
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
+  const keywords = (
+    Array.isArray(data.keywords)
+      ? data.keywords
+      : String(data.keywords || '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+  )
+    .slice(0, 25)
+    .map((k) => String(k).slice(0, 80));
 
   return {
-    ownerName: String(data.ownerName || '').trim(),
-    businessName: String(data.businessName || '').trim(),
-    tagline: String(data.tagline || '').trim(),
-    category: String(data.category || 'Other Services').trim(),
+    ownerName: String(data.ownerName || '').trim().slice(0, 120),
+    businessName: String(data.businessName || '').trim().slice(0, 150),
+    tagline: String(data.tagline || '').trim().slice(0, 250),
+    category: String(data.category || 'Other Services').trim().slice(0, 100),
     services,
     keywords,
-    description: String(data.description || '').trim(),
-    city: String(data.city || '').trim(),
-    area: String(data.area || '').trim(),
-    state: String(data.state || '').trim(),
-    pincode: String(data.pincode || '').trim(),
-    address: String(data.address || '').trim(),
-    whatsapp: String(data.whatsapp || '').replace(/[^\d]/g, ''),
-    phone: String(data.phone || '').trim(),
-    email: String(data.email || '').trim(),
-    website: String(data.website || '').trim(),
-    establishedYear: String(data.establishedYear || '').trim(),
-    samajChapter: String(data.samajChapter || '').trim(),
+    description: String(data.description || '').trim().slice(0, 5000),
+    city: String(data.city || '').trim().slice(0, 100),
+    area: String(data.area || '').trim().slice(0, 100),
+    state: String(data.state || '').trim().slice(0, 100),
+    pincode: String(data.pincode || '').trim().slice(0, 20),
+    address: String(data.address || '').trim().slice(0, 500),
+    whatsapp: String(data.whatsapp || '').replace(/[^\d]/g, '').slice(0, 30),
+    phone: String(data.phone || '').trim().slice(0, 30),
+    email: String(data.email || '').trim().slice(0, 200),
+    website: String(data.website || '').trim().slice(0, 300),
+    establishedYear: String(data.establishedYear || '').trim().slice(0, 20),
+    samajChapter: String(data.samajChapter || '').trim().slice(0, 120),
     logoUrl: data.logoUrl || '/images/brand-emblem.jpg',
     galleryUrls: Array.isArray(data.galleryUrls) ? data.galleryUrls.slice(0, 3) : [],
   };
@@ -408,7 +416,7 @@ export async function submitNewBusiness(rawFormData, aadhaarResult, user, manual
   const record = {
     id,
     ownerUid: user.uid,
-    ownerEmail: user.email || '',
+    ownerEmail: String(user.email || '').slice(0, 200),
     ...cleaned,
     status,
     featured: false,
@@ -419,34 +427,46 @@ export async function submitNewBusiness(rawFormData, aadhaarResult, user, manual
     aadhaarVerification: {
       verified: isVerified,
       matchedName: isVerified ? cleaned.ownerName : '',
-      confidence: aadhaarResult?.confidence || 0,
-      last4Digits: aadhaarResult?.last4Digits || '',
-      reason: aadhaarResult?.reason || '',
+      confidence: Math.min(100, Math.max(0, Number(aadhaarResult?.confidence) || 0)),
+      last4Digits: String(aadhaarResult?.last4Digits || '').slice(0, 4),
+      reason: String(aadhaarResult?.reason || '').slice(0, 450),
       method: isVerified ? 'client-ocr' : 'manual-review',
       verifiedAt: isVerified ? now : null,
     },
-    searchCorpus: buildSearchCorpus(cleaned),
+    searchCorpus: buildSearchCorpus(cleaned).slice(0, 10000),
     createdAt: now,
     updatedAt: now,
     approvedAt: status === 'approved' ? now : null,
   };
 
   if (isFirebaseConfigured && db) {
-    await setDoc(doc(db, 'businesses', id), record);
+    try {
+      await setDoc(doc(db, 'businesses', id), record);
+    } catch (err) {
+      throw new Error(`Could not save business record (${err.code || err.message})`);
+    }
 
     if (!isVerified && manualFallbackImage) {
-      await setDoc(doc(db, 'vetting_private', id), {
-        ownerUid: user.uid,
-        ownerName: cleaned.ownerName,
-        reason: aadhaarResult?.reason || 'OCR could not verify automatically',
-        submittedImage: manualFallbackImage,
-        createdAt: now,
-      });
+      try {
+        await setDoc(doc(db, 'vetting_private', id), {
+          ownerUid: user.uid,
+          ownerName: cleaned.ownerName,
+          reason: String(aadhaarResult?.reason || 'OCR could not verify automatically').slice(0, 450),
+          submittedImage: manualFallbackImage,
+          createdAt: now,
+        });
+      } catch (err) {
+        throw new Error(`Could not save verification image (${err.code || err.message})`);
+      }
     }
 
     if (status === 'approved') {
-      await setDoc(doc(db, 'public_directory', id), toPublicSummary(record));
-      invalidateDirectoryCache();
+      try {
+        await setDoc(doc(db, 'public_directory', id), toPublicSummary(record));
+        invalidateDirectoryCache();
+      } catch (err) {
+        throw new Error(`Business saved, but could not publish to directory (${err.code || err.message})`);
+      }
     }
 
     return record;
