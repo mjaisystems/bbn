@@ -1,0 +1,11 @@
+Namaste, this is *MJ AI Systems*.
+
+Right now, when people in the community search online for trusted professionals like a *dance teacher in Ahmedabad*, a *CA in Surat*, or *pure Satvik caterers*, they cannot find many Brahmin-owned businesses because there is no dedicated searchable website for them.
+
+We have built a complete, custom *Bhudev Business Group* website to give your community a dedicated digital presence where members and customers can discover verified businesses effortlessly.
+
+Unlike ordinary directories that only search titles, our *Smart Full-Profile Filter* searches across every single word in a business profile including services, skills, descriptions, and cities, narrowing results live as people keep typing.
+
+The website runs *100% autonomously* on Google Firebase's free tier, features built-in *Aadhaar Owner-Name Auto-Vetting*, self-service image uploads, instant WhatsApp connect buttons, and two admin modes so you can switch anytime between *Auto-Approve* and *Manual Approval*.
+
+Please watch the attached screen recording video of the website to see the live progressive search, Aadhaar verification, and admin portal in action.
