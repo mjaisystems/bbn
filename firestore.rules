@@ -93,13 +93,15 @@ service cloud.firestore {
     }
 
     function uidUnchanged() {
-      return !('ownerUid' in request.resource.data) ||
-        request.resource.data.ownerUid == request.auth.uid;
+      return ('ownerUid' in request.resource.data)
+        ? request.resource.data.ownerUid == request.auth.uid
+        : true;
     }
 
     function uidNotModified() {
-      return !('ownerUid' in request.resource.data) ||
-        request.resource.data.ownerUid == resource.data.ownerUid;
+      return ('ownerUid' in request.resource.data)
+        ? request.resource.data.ownerUid == resource.data.ownerUid
+        : true;
     }
 
     function isAdmin() {
@@ -109,8 +111,19 @@ service cloud.firestore {
 
     // Defaults to 'auto' when settings/config does not exist or lacks approvalMode.
     function isAutoApproveOn() {
-      return !exists(/databases/$(database)/documents/settings/config) ||
-        get(/databases/$(database)/documents/settings/config).data.get('approvalMode', 'auto') == 'auto';
+      return exists(/databases/$(database)/documents/settings/config)
+        ? get(/databases/$(database)/documents/settings/config).data.get('approvalMode', 'auto') == 'auto'
+        : true;
+    }
+
+    function isApprovedVerifiedOwnedBusiness(businessId) {
+      return exists(/databases/$(database)/documents/businesses/$(businessId))
+        ? (
+            get(/databases/$(database)/documents/businesses/$(businessId)).data.ownerUid == request.auth.uid &&
+            get(/databases/$(database)/documents/businesses/$(businessId)).data.status == 'approved' &&
+            get(/databases/$(database)/documents/businesses/$(businessId)).data.aadhaarVerified == true
+          )
+        : false;
     }
 
     function hasRequiredFields(data, fields) {
@@ -143,16 +156,12 @@ service cloud.firestore {
         (
           val.matches("^/images/[a-zA-Z0-9._-]+$") ||
           val.matches("^https?://.*") ||
-          (val.size() >= 23 && (
-            val[0:23] == 'data:image/webp;base64,' ||
-            val[0:23] == 'data:image/jpeg;base64,' ||
-            val[0:22] == 'data:image/png;base64,'
-          ))
+          val.matches("^data:image/(webp|jpeg|jpg|png);base64,[A-Za-z0-9+/=]+$")
         );
     }
 
     function isStrAt(arr, idx, maxLen) {
-      return arr.size() <= idx || (arr[idx] is string && arr[idx].size() <= maxLen);
+      return arr.size() > idx ? (arr[idx] is string && arr[idx].size() <= maxLen) : true;
     }
 
     function isValidServicesList(arr) {
@@ -184,9 +193,9 @@ service cloud.firestore {
     function isValidGalleryList(urls) {
       return urls is list &&
         urls.size() <= 3 &&
-        (urls.size() < 1 || isValidImageValue(urls[0], 450000)) &&
-        (urls.size() < 2 || isValidImageValue(urls[1], 450000)) &&
-        (urls.size() < 3 || isValidImageValue(urls[2], 450000));
+        (urls.size() > 0 ? isValidImageValue(urls[0], 450000) : true) &&
+        (urls.size() > 1 ? isValidImageValue(urls[1], 450000) : true) &&
+        (urls.size() > 2 ? isValidImageValue(urls[2], 450000) : true);
     }
 
     // ===============================================================
@@ -210,8 +219,8 @@ service cloud.firestore {
         av.confidence is number && av.confidence >= 0 && av.confidence <= 100 &&
         isBoundedString(av.last4Digits, 0, 4) &&
         av.method in ['client-ocr', 'manual-review'] &&
-        (!('reason' in av) || isBoundedString(av.reason, 0, 500)) &&
-        (!('verifiedAt' in av) || av.verifiedAt == null || isValidDateString(av.verifiedAt));
+        ('reason' in av ? isBoundedString(av.reason, 0, 500) : true) &&
+        ('verifiedAt' in av ? (av.verifiedAt == null ? true : isValidDateString(av.verifiedAt)) : true);
     }
 
     function isValidPublicDirectory(data, businessId) {
@@ -306,7 +315,7 @@ service cloud.firestore {
         data.id == businessId &&
         isBoundedString(data.id, 1, 100) &&
         isBoundedString(data.ownerUid, 1, 128) &&
-        (!('ownerEmail' in data) || isBoundedString(data.ownerEmail, 0, 200)) &&
+        ('ownerEmail' in data ? isBoundedString(data.ownerEmail, 0, 200) : true) &&
         isBoundedString(data.ownerName, 1, 120) &&
         isBoundedString(data.businessName, 1, 150) &&
         isBoundedString(data.tagline, 0, 250) &&
@@ -329,15 +338,15 @@ service cloud.firestore {
         isValidGalleryList(data.galleryUrls) &&
         data.status in ['approved', 'pending', 'changes_requested', 'rejected'] &&
         data.featured is bool &&
-        (!('hasPendingEdit' in data) || data.hasPendingEdit is bool) &&
-        (!('pendingDraft' in data) || data.pendingDraft == null || isValidPendingDraft(data.pendingDraft)) &&
-        (!('adminFeedback' in data) || isBoundedString(data.adminFeedback, 0, 1000)) &&
+        ('hasPendingEdit' in data ? data.hasPendingEdit is bool : true) &&
+        ('pendingDraft' in data ? (data.pendingDraft == null ? true : isValidPendingDraft(data.pendingDraft)) : true) &&
+        ('adminFeedback' in data ? isBoundedString(data.adminFeedback, 0, 1000) : true) &&
         data.aadhaarVerified is bool &&
         isValidAadhaarVerification(data.aadhaarVerification) &&
         isBoundedString(data.searchCorpus, 0, 10000) &&
         isValidDateString(data.createdAt) &&
         isValidDateString(data.updatedAt) &&
-        (!('approvedAt' in data) || data.approvedAt == null || isValidDateString(data.approvedAt));
+        ('approvedAt' in data ? (data.approvedAt == null ? true : isValidDateString(data.approvedAt)) : true);
     }
 
     function isValidVettingPrivate(data) {
@@ -384,10 +393,7 @@ service cloud.firestore {
         request.resource.data.featured == false &&
         isAutoApproveOn() &&
         isValidPublicDirectory(request.resource.data, businessId) &&
-        exists(/databases/$(database)/documents/businesses/$(businessId)) &&
-        get(/databases/$(database)/documents/businesses/$(businessId)).data.ownerUid == request.auth.uid &&
-        get(/databases/$(database)/documents/businesses/$(businessId)).data.status == 'approved' &&
-        get(/databases/$(database)/documents/businesses/$(businessId)).data.aadhaarVerified == true
+        isApprovedVerifiedOwnedBusiness(businessId)
       );
 
       allow update: if (isAdmin() && isValidPublicDirectory(request.resource.data, businessId) && areImmutableFieldsUnchanged(['id'])) || (
@@ -398,10 +404,7 @@ service cloud.firestore {
         request.resource.data.aadhaarVerified == true &&
         isAutoApproveOn() &&
         isValidPublicDirectory(request.resource.data, businessId) &&
-        exists(/databases/$(database)/documents/businesses/$(businessId)) &&
-        get(/databases/$(database)/documents/businesses/$(businessId)).data.ownerUid == request.auth.uid &&
-        get(/databases/$(database)/documents/businesses/$(businessId)).data.status == 'approved' &&
-        get(/databases/$(database)/documents/businesses/$(businessId)).data.aadhaarVerified == true
+        isApprovedVerifiedOwnedBusiness(businessId)
       );
 
       allow delete: if isAdmin() || isDocOwner();
@@ -431,7 +434,7 @@ service cloud.firestore {
           ) || (
             !isAutoApproveOn() &&
             request.resource.data.status == 'pending' &&
-            (!request.resource.data.aadhaarVerified || request.resource.data.aadhaarVerification.verified == true)
+            (request.resource.data.aadhaarVerified ? request.resource.data.aadhaarVerification.verified == true : true)
           )
         )
       );
@@ -478,7 +481,7 @@ service cloud.firestore {
             request.resource.data.status == 'pending' &&
             request.resource.data.get('hasPendingEdit', false) == false &&
             request.resource.data.get('pendingDraft', null) == null &&
-            (!request.resource.data.aadhaarVerified || request.resource.data.aadhaarVerification.verified == true)
+            (request.resource.data.aadhaarVerified ? request.resource.data.aadhaarVerification.verified == true : true)
           )
         )
       );
