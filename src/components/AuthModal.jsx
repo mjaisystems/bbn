@@ -76,7 +76,7 @@ export default function AuthModal() {
           <img
             src="/images/brand-emblem.jpg"
             alt="Bhudev Business Group"
-            className="h-11 w-11 rounded-full border border-[#C89B3C] object-cover"
+            className="h-12 w-12 rounded-xl border border-[#C89B3C] bg-[#FAF7F0] object-contain"
           />
           <div>
             <h2 className="font-display text-xl font-bold text-[#6B1D2F]">

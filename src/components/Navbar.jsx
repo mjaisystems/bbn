@@ -31,7 +31,7 @@ export default function Navbar() {
           <img
             src="/images/brand-emblem.jpg"
             alt="Bhudev Business Group Logo"
-            className="h-10 w-10 rounded-full border-2 border-[#C89B3C] object-cover shadow-xs"
+            className="h-12 w-12 rounded-xl border border-[#C89B3C] bg-[#FAF7F0] object-contain shadow-xs"
           />
           <div>
             <span className="font-display block text-lg leading-tight font-bold text-[#6B1D2F] sm:text-xl">
