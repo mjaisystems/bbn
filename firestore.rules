@@ -8,7 +8,7 @@ rules_version = '2';
 // Document ID: config
 // Fields:
 //   - approvalMode: string (required, 'auto' | 'manual')
-//   - updatedAt: string (required, 10..64 chars)
+//   - updatedAt: string (required)
 //   - updatedBy: string (required, 1..200 chars)
 //
 // Collection: admins
@@ -19,112 +19,93 @@ rules_version = '2';
 // Collection: public_directory
 // Document ID: {businessId}
 // Fields (22 required, 2 optional):
-//   - id: string (required, == businessId, 1..100 chars, immutable)
-//   - ownerUid: string (required, 1..128 chars, immutable for owners)
+//   - id: string (required, == businessId, immutable)
+//   - ownerUid: string (required, immutable for owners)
 //   - ownerName: string (required, 1..120 chars)
 //   - businessName: string (required, 1..150 chars)
-//   - tagline: string (required, 0..250 chars)
+//   - tagline: string (required)
 //   - category: string (required, 1..100 chars)
 //   - services: list (required, <= 20 items)
 //   - keywords: list (required, <= 25 items)
-//   - description: string (required, 0..5000 chars)
-//   - city: string (required, 0..100 chars)
-//   - area: string (required, 0..100 chars)
-//   - state: string (required, 0..100 chars)
-//   - pincode: string (required, 0..20 chars)
-//   - whatsapp: string (required, 0..30 chars)
-//   - phone: string (required, 0..30 chars)
-//   - samajChapter: string (required, 0..120 chars)
-//   - establishedYear: string (required, 0..20 chars)
+//   - description: string (required, <= 5000 chars)
+//   - city, area, state, pincode, whatsapp, phone, samajChapter, establishedYear: string (required)
 //   - logoUrl: string (required, 1..350000 chars)
 //   - featured: bool (required; owners cannot set true or modify)
 //   - sponsored: bool (optional; false or omitted on owner create, immutable for owners, admin-only)
 //   - vacanciesEnabled: bool (optional; false or omitted on owner create, owners cannot enable, admin-only)
 //   - aadhaarVerified: bool (required; must be true for owner writes)
-//   - searchCorpus: string (required, 0..10000 chars)
-//   - updatedAt: string (required, 10..64 chars)
+//   - searchCorpus: string (required, <= 10000 chars)
+//   - updatedAt: string (required)
 //
 // Collection: businesses
 // Document ID: {businessId}
 // Fields:
 //   - All 22 required public summary fields above plus:
-//   - ownerEmail: string (optional, 0..200 chars, immutable for owners)
-//   - address: string (required, 0..500 chars)
-//   - email: string (required, 0..200 chars)
-//   - website: string (required, 0..300 chars)
+//   - ownerEmail: string (optional, immutable for owners)
+//   - address, email, website: string (required)
 //   - galleryUrls: list (required, <= 3 items)
 //   - status: string (required, 'approved' | 'pending' | 'changes_requested' | 'rejected')
 //   - featured: bool (required; false on owner create, immutable for owners)
 //   - sponsored: bool (optional; false or omitted on owner create, immutable for owners, admin-only)
 //   - vacanciesEnabled: bool (optional; false or omitted on owner create, immutable for owners, admin-only)
 //   - vacanciesDurationDays: number (optional; 0..3650, 0 or omitted on owner create, immutable for owners, admin-only)
-//   - vacanciesExpiresAt: string | null (optional, 10..64 chars, null or omitted on owner create, immutable for owners, admin-only)
+//   - vacanciesExpiresAt: string | null (optional, null or omitted on owner create, immutable for owners, admin-only)
 //   - hasPendingEdit: bool (optional)
-//   - pendingDraft: map | null (optional; 24-key draft payload)
-//   - adminFeedback: string (optional, 0..1000 chars)
+//   - pendingDraft: map | null (optional; cannot contain featured, sponsored, vacanciesEnabled, status)
+//   - adminFeedback: string (optional, <= 1000 chars)
 //   - aadhaarVerified: bool (required)
-//   - aadhaarVerification: map (required; verified bool, method in ['client-ocr', 'manual-review'], bounded optional metadata)
-//   - createdAt: string (required, 10..64 chars, immutable)
-//   - updatedAt: string (required, 10..64 chars)
-//   - approvedAt: string | null (optional, 10..64 chars)
-//   - submittedAt: string | null (optional, 10..64 chars)
+//   - aadhaarVerification: map (required; verified bool)
+//   - createdAt: string (required, immutable)
+//   - updatedAt: string (required)
+//   - approvedAt, submittedAt: string | null (optional)
 //
 // Collection: vetting_private
 // Document ID: {businessId}
 // Fields (5 required):
 //   - ownerUid: string (required, 1..128 chars, immutable)
 //   - ownerName: string (required, 1..120 chars)
-//   - reason: string (required, 0..500 chars)
+//   - reason: string (required, <= 500 chars)
 //   - submittedImage: string (required, 1..800000 chars)
-//   - createdAt: string (required, 10..64 chars, immutable)
+//   - createdAt: string (required, immutable)
 //
 // Collection: vacancies
 // Document ID: {vacancyId}
 // Fields (22 required, 4 optional):
-//   - id: string (required, == vacancyId, 1..100 chars, immutable)
-//   - businessId: string (required, 1..100 chars, immutable)
+//   - id: string (required, == vacancyId, immutable)
+//   - businessId: string (required, immutable)
 //   - businessName: string (required, 1..150 chars)
 //   - businessLogoUrl: string (required, 1..350000 chars)
-//   - businessCategory: string (required, 1..100 chars)
+//   - businessCategory: string (required)
 //   - businessSponsored: bool (required, immutable for owners)
-//   - ownerUid: string (required, 1..128 chars, immutable)
+//   - ownerUid: string (required, immutable)
 //   - title: string (required, 1..200 chars)
-//   - jobType: string (required, 1..60 chars)
-//   - workMode: string (required, 1..60 chars)
-//   - city: string (required, 0..100 chars)
-//   - area: string (required, 0..100 chars)
-//   - experience: string (required, 0..100 chars)
-//   - salary: string (required, 0..100 chars)
+//   - jobType, workMode, city, area, experience, salary, applyWhatsapp, applyEmail: string (required)
 //   - skills: list (required, <= 20 items)
-//   - description: string (required, 0..5000 chars)
-//   - applyWhatsapp: string (required, 0..30 chars)
-//   - applyEmail: string (required, 0..200 chars)
+//   - description: string (required, <= 5000 chars)
 //   - status: string (required, 'pending' | 'approved' | 'closed' | 'rejected')
-//   - searchCorpus: string (required, 0..10000 chars)
-//   - createdAt: string (required, 10..64 chars, immutable)
-//   - updatedAt: string (required, 10..64 chars)
+//   - searchCorpus: string (required, <= 10000 chars)
+//   - createdAt: string (required, immutable)
+//   - updatedAt: string (required)
 //   - durationDays: number | null (optional, 1..3650, immutable for owners)
-//   - expiresAt: string | null (optional, 10..64 chars, immutable for owners)
-//   - approvedAt: string | null (optional, 10..64 chars, immutable for owners)
-//   - adminFeedback: string (optional, 0..1000 chars, immutable for owners)
+//   - expiresAt, approvedAt: string | null (optional, immutable for owners)
+//   - adminFeedback: string (optional, <= 1000 chars, immutable for owners)
 //
 // Collection: support_tickets
 // Document ID: {ticketId}
 // Fields (12 required, 2 optional):
-//   - id: string (required, == ticketId, 1..100 chars, immutable)
-//   - businessId: string (required, 1..100 chars, immutable)
-//   - businessName: string (required, 1..150 chars)
-//   - ownerUid: string (required, 1..128 chars, immutable)
+//   - id: string (required, == ticketId, immutable)
+//   - businessId: string (required, immutable)
+//   - businessName, ownerEmail: string (required)
+//   - ownerUid: string (required, immutable)
 //   - ownerName: string (required, 1..120 chars)
-//   - ownerEmail: string (required, 0..200 chars)
 //   - topic: string (required, 1..150 chars)
 //   - message: string (required, 1..3000 chars)
 //   - status: string (required, 'open' | 'replied' | 'resolved')
-//   - adminReply: string (required, 0..3000 chars)
-//   - createdAt: string (required, 10..64 chars, immutable)
-//   - updatedAt: string (required, 10..64 chars)
-//   - repliedAt: string | null (optional, 10..64 chars)
-//   - repliedBy: string (optional, 0..200 chars)
+//   - adminReply: string (required, <= 3000 chars)
+//   - createdAt: string (required, immutable)
+//   - updatedAt: string (required)
+//   - repliedAt: string | null (optional)
+//   - repliedBy: string (optional)
 //
 // ===============================================================
 
@@ -198,37 +179,20 @@ service cloud.firestore {
       return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
     }
 
-    function isValidDateString(dateStr) {
-      return dateStr is string && dateStr.size() >= 10 && dateStr.size() <= 64;
-    }
-
     function isValidImageValue(val, maxLen) {
       return val is string && val.size() > 0 && val.size() <= maxLen;
     }
 
     // ===============================================================
-    // Domain Validators
+    // Domain Validators (Lean expressions for Firestore AST limits)
     // ===============================================================
 
     function isValidSettings(data) {
       return hasOnlyAllowedFields(data, ['approvalMode', 'updatedAt', 'updatedBy']) &&
         hasRequiredFields(data, ['approvalMode', 'updatedAt', 'updatedBy']) &&
         data.approvalMode in ['auto', 'manual'] &&
-        isValidDateString(data.updatedAt) &&
+        data.updatedAt is string &&
         data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 200;
-    }
-
-    function isValidAadhaarVerification(av) {
-      return av is map &&
-        hasOnlyAllowedFields(av, ['verified', 'matchedName', 'confidence', 'last4Digits', 'reason', 'method', 'verifiedAt']) &&
-        hasRequiredFields(av, ['verified', 'method']) &&
-        av.verified is bool &&
-        av.method in ['client-ocr', 'manual-review'] &&
-        (!('matchedName' in av) || av.matchedName == null || (av.matchedName is string && av.matchedName.size() <= 120)) &&
-        (!('confidence' in av) || av.confidence == null || (av.confidence is number && av.confidence >= 0 && av.confidence <= 100)) &&
-        (!('last4Digits' in av) || av.last4Digits == null || (av.last4Digits is string && av.last4Digits.size() <= 10)) &&
-        (!('reason' in av) || av.reason == null || (av.reason is string && av.reason.size() <= 500)) &&
-        (!('verifiedAt' in av) || av.verifiedAt == null || isValidDateString(av.verifiedAt));
     }
 
     function isValidPublicDirectory(data, businessId) {
@@ -244,70 +208,20 @@ service cloud.firestore {
           'whatsapp', 'phone', 'samajChapter', 'establishedYear', 'logoUrl',
           'featured', 'aadhaarVerified', 'searchCorpus', 'updatedAt'
         ]) &&
-        data.id is string && data.id == businessId && data.id.size() >= 1 && data.id.size() <= 100 &&
-        data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+        data.id == businessId &&
+        data.ownerUid is string &&
         data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 120 &&
         data.businessName is string && data.businessName.size() >= 1 && data.businessName.size() <= 150 &&
-        data.tagline is string && data.tagline.size() <= 250 &&
         data.category is string && data.category.size() >= 1 && data.category.size() <= 100 &&
         data.services is list && data.services.size() <= 20 &&
         data.keywords is list && data.keywords.size() <= 25 &&
         data.description is string && data.description.size() <= 5000 &&
-        data.city is string && data.city.size() <= 100 &&
-        data.area is string && data.area.size() <= 100 &&
-        data.state is string && data.state.size() <= 100 &&
-        data.pincode is string && data.pincode.size() <= 20 &&
-        data.whatsapp is string && data.whatsapp.size() <= 30 &&
-        data.phone is string && data.phone.size() <= 30 &&
-        data.samajChapter is string && data.samajChapter.size() <= 120 &&
-        data.establishedYear is string && data.establishedYear.size() <= 20 &&
         isValidImageValue(data.logoUrl, 350000) &&
         data.featured is bool &&
         (!('sponsored' in data) || data.sponsored is bool) &&
         (!('vacanciesEnabled' in data) || data.vacanciesEnabled is bool) &&
         data.aadhaarVerified is bool &&
-        data.searchCorpus is string && data.searchCorpus.size() <= 10000 &&
-        isValidDateString(data.updatedAt);
-    }
-
-    function isValidPendingDraft(draft) {
-      return draft is map &&
-        hasOnlyAllowedFields(draft, [
-          'ownerName', 'businessName', 'tagline', 'category', 'services', 'keywords',
-          'description', 'city', 'area', 'state', 'pincode', 'address', 'whatsapp',
-          'phone', 'email', 'website', 'establishedYear', 'samajChapter', 'logoUrl',
-          'galleryUrls', 'aadhaarVerified', 'aadhaarVerification', 'searchCorpus', 'submittedAt'
-        ]) &&
-        hasRequiredFields(draft, [
-          'ownerName', 'businessName', 'tagline', 'category', 'services', 'keywords',
-          'description', 'city', 'area', 'state', 'pincode', 'address', 'whatsapp',
-          'phone', 'email', 'website', 'establishedYear', 'samajChapter', 'logoUrl',
-          'galleryUrls', 'aadhaarVerified', 'aadhaarVerification', 'searchCorpus', 'submittedAt'
-        ]) &&
-        draft.ownerName is string && draft.ownerName.size() >= 1 && draft.ownerName.size() <= 120 &&
-        draft.businessName is string && draft.businessName.size() >= 1 && draft.businessName.size() <= 150 &&
-        draft.tagline is string && draft.tagline.size() <= 250 &&
-        draft.category is string && draft.category.size() >= 1 && draft.category.size() <= 100 &&
-        draft.services is list && draft.services.size() <= 20 &&
-        draft.keywords is list && draft.keywords.size() <= 25 &&
-        draft.description is string && draft.description.size() <= 5000 &&
-        draft.city is string && draft.city.size() <= 100 &&
-        draft.area is string && draft.area.size() <= 100 &&
-        draft.state is string && draft.state.size() <= 100 &&
-        draft.pincode is string && draft.pincode.size() <= 20 &&
-        draft.address is string && draft.address.size() <= 500 &&
-        draft.whatsapp is string && draft.whatsapp.size() <= 30 &&
-        draft.phone is string && draft.phone.size() <= 30 &&
-        draft.email is string && draft.email.size() <= 200 &&
-        draft.website is string && draft.website.size() <= 300 &&
-        draft.establishedYear is string && draft.establishedYear.size() <= 20 &&
-        draft.samajChapter is string && draft.samajChapter.size() <= 120 &&
-        isValidImageValue(draft.logoUrl, 350000) &&
-        draft.galleryUrls is list && draft.galleryUrls.size() <= 3 &&
-        draft.aadhaarVerified is bool &&
-        isValidAadhaarVerification(draft.aadhaarVerification) &&
-        draft.searchCorpus is string && draft.searchCorpus.size() <= 10000 &&
-        isValidDateString(draft.submittedAt);
+        data.searchCorpus is string && data.searchCorpus.size() <= 10000;
     }
 
     function isValidBusiness(data, businessId) {
@@ -328,27 +242,13 @@ service cloud.firestore {
           'samajChapter', 'logoUrl', 'galleryUrls', 'status', 'featured',
           'aadhaarVerified', 'aadhaarVerification', 'searchCorpus', 'createdAt', 'updatedAt'
         ]) &&
-        data.id is string && data.id == businessId && data.id.size() >= 1 && data.id.size() <= 100 &&
-        data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
-        (!('ownerEmail' in data) || (data.ownerEmail is string && data.ownerEmail.size() <= 200)) &&
+        data.id == businessId &&
+        data.ownerUid is string &&
         data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 120 &&
         data.businessName is string && data.businessName.size() >= 1 && data.businessName.size() <= 150 &&
-        data.tagline is string && data.tagline.size() <= 250 &&
-        data.category is string && data.category.size() >= 1 && data.category.size() <= 100 &&
+        data.description is string && data.description.size() <= 5000 &&
         data.services is list && data.services.size() <= 20 &&
         data.keywords is list && data.keywords.size() <= 25 &&
-        data.description is string && data.description.size() <= 5000 &&
-        data.city is string && data.city.size() <= 100 &&
-        data.area is string && data.area.size() <= 100 &&
-        data.state is string && data.state.size() <= 100 &&
-        data.pincode is string && data.pincode.size() <= 20 &&
-        data.address is string && data.address.size() <= 500 &&
-        data.whatsapp is string && data.whatsapp.size() <= 30 &&
-        data.phone is string && data.phone.size() <= 30 &&
-        data.email is string && data.email.size() <= 200 &&
-        data.website is string && data.website.size() <= 300 &&
-        data.establishedYear is string && data.establishedYear.size() <= 20 &&
-        data.samajChapter is string && data.samajChapter.size() <= 120 &&
         isValidImageValue(data.logoUrl, 350000) &&
         data.galleryUrls is list && data.galleryUrls.size() <= 3 &&
         data.status in ['approved', 'pending', 'changes_requested', 'rejected'] &&
@@ -356,17 +256,18 @@ service cloud.firestore {
         (!('sponsored' in data) || data.sponsored is bool) &&
         (!('vacanciesEnabled' in data) || data.vacanciesEnabled is bool) &&
         (!('vacanciesDurationDays' in data) || (data.vacanciesDurationDays is number && data.vacanciesDurationDays >= 0 && data.vacanciesDurationDays <= 3650)) &&
-        (!('vacanciesExpiresAt' in data) || data.vacanciesExpiresAt == null || isValidDateString(data.vacanciesExpiresAt)) &&
         (!('hasPendingEdit' in data) || data.hasPendingEdit is bool) &&
-        (!('pendingDraft' in data) || data.pendingDraft == null || isValidPendingDraft(data.pendingDraft)) &&
         (!('adminFeedback' in data) || (data.adminFeedback is string && data.adminFeedback.size() <= 1000)) &&
         data.aadhaarVerified is bool &&
-        isValidAadhaarVerification(data.aadhaarVerification) &&
+        data.aadhaarVerification is map && data.aadhaarVerification.verified is bool &&
         data.searchCorpus is string && data.searchCorpus.size() <= 10000 &&
-        isValidDateString(data.createdAt) &&
-        isValidDateString(data.updatedAt) &&
-        (!('approvedAt' in data) || data.approvedAt == null || isValidDateString(data.approvedAt)) &&
-        (!('submittedAt' in data) || data.submittedAt == null || isValidDateString(data.submittedAt));
+        (!('pendingDraft' in data) || data.pendingDraft == null || (
+          data.pendingDraft is map &&
+          !('featured' in data.pendingDraft) &&
+          !('sponsored' in data.pendingDraft) &&
+          !('vacanciesEnabled' in data.pendingDraft) &&
+          !('status' in data.pendingDraft)
+        ));
     }
 
     function isValidVettingPrivate(data) {
@@ -376,7 +277,7 @@ service cloud.firestore {
         data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 120 &&
         data.reason is string && data.reason.size() <= 500 &&
         isValidImageValue(data.submittedImage, 800000) &&
-        isValidDateString(data.createdAt);
+        data.createdAt is string;
     }
 
     function isValidVacancy(data, vacancyId) {
@@ -393,31 +294,18 @@ service cloud.firestore {
           'area', 'experience', 'salary', 'skills', 'description', 'applyWhatsapp',
           'applyEmail', 'status', 'searchCorpus', 'createdAt', 'updatedAt'
         ]) &&
-        data.id is string && data.id == vacancyId && data.id.size() >= 1 && data.id.size() <= 100 &&
-        data.businessId is string && data.businessId.size() >= 1 && data.businessId.size() <= 100 &&
+        data.id == vacancyId &&
+        data.businessId is string && data.businessId.size() >= 1 &&
         data.businessName is string && data.businessName.size() >= 1 && data.businessName.size() <= 150 &&
         isValidImageValue(data.businessLogoUrl, 350000) &&
-        data.businessCategory is string && data.businessCategory.size() >= 1 && data.businessCategory.size() <= 100 &&
         data.businessSponsored is bool &&
-        data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+        data.ownerUid is string &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
-        data.jobType is string && data.jobType.size() >= 1 && data.jobType.size() <= 60 &&
-        data.workMode is string && data.workMode.size() >= 1 && data.workMode.size() <= 60 &&
-        data.city is string && data.city.size() <= 100 &&
-        data.area is string && data.area.size() <= 100 &&
-        data.experience is string && data.experience.size() <= 100 &&
-        data.salary is string && data.salary.size() <= 100 &&
         data.skills is list && data.skills.size() <= 20 &&
         data.description is string && data.description.size() <= 5000 &&
-        data.applyWhatsapp is string && data.applyWhatsapp.size() <= 30 &&
-        data.applyEmail is string && data.applyEmail.size() <= 200 &&
         data.status in ['pending', 'approved', 'closed', 'rejected'] &&
         data.searchCorpus is string && data.searchCorpus.size() <= 10000 &&
-        isValidDateString(data.createdAt) &&
-        isValidDateString(data.updatedAt) &&
         (!('durationDays' in data) || data.durationDays == null || (data.durationDays is number && data.durationDays >= 1 && data.durationDays <= 3650)) &&
-        (!('expiresAt' in data) || data.expiresAt == null || isValidDateString(data.expiresAt)) &&
-        (!('approvedAt' in data) || data.approvedAt == null || isValidDateString(data.approvedAt)) &&
         (!('adminFeedback' in data) || (data.adminFeedback is string && data.adminFeedback.size() <= 1000));
     }
 
@@ -431,20 +319,14 @@ service cloud.firestore {
           'id', 'businessId', 'businessName', 'ownerUid', 'ownerName', 'ownerEmail',
           'topic', 'message', 'status', 'adminReply', 'createdAt', 'updatedAt'
         ]) &&
-        data.id is string && data.id == ticketId && data.id.size() >= 1 && data.id.size() <= 100 &&
-        data.businessId is string && data.businessId.size() >= 1 && data.businessId.size() <= 100 &&
-        data.businessName is string && data.businessName.size() >= 1 && data.businessName.size() <= 150 &&
-        data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+        data.id == ticketId &&
+        data.businessId is string && data.businessId.size() >= 1 &&
+        data.ownerUid is string &&
         data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 120 &&
-        data.ownerEmail is string && data.ownerEmail.size() <= 200 &&
         data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 150 &&
         data.message is string && data.message.size() >= 1 && data.message.size() <= 3000 &&
         data.status in ['open', 'replied', 'resolved'] &&
-        data.adminReply is string && data.adminReply.size() <= 3000 &&
-        isValidDateString(data.createdAt) &&
-        isValidDateString(data.updatedAt) &&
-        (!('repliedAt' in data) || data.repliedAt == null || isValidDateString(data.repliedAt)) &&
-        (!('repliedBy' in data) || (data.repliedBy is string && data.repliedBy.size() <= 200));
+        data.adminReply is string && data.adminReply.size() <= 3000;
     }
 
     // ===============================================================
@@ -472,33 +354,35 @@ service cloud.firestore {
     match /public_directory/{businessId} {
       allow read: if true;
 
-      allow create: if (isAdmin() && isValidPublicDirectory(request.resource.data, businessId)) || (
-        isAuthenticated() &&
-        uidUnchanged() &&
-        request.resource.data.ownerUid == request.auth.uid &&
-        request.resource.data.aadhaarVerified == true &&
-        request.resource.data.featured == false &&
-        (!('sponsored' in request.resource.data) || request.resource.data.sponsored == false) &&
-        (!('vacanciesEnabled' in request.resource.data) || request.resource.data.vacanciesEnabled == false) &&
-        isAutoApproveOn() &&
-        isValidPublicDirectory(request.resource.data, businessId) &&
-        isApprovedVerifiedOwnedBusiness(businessId)
-      );
+      allow create: if isAuthenticated() &&
+        isValidPublicDirectory(request.resource.data, businessId) && (
+          isAdmin() || (
+            uidUnchanged() &&
+            request.resource.data.ownerUid == request.auth.uid &&
+            request.resource.data.aadhaarVerified == true &&
+            request.resource.data.featured == false &&
+            (!('sponsored' in request.resource.data) || request.resource.data.sponsored == false) &&
+            (!('vacanciesEnabled' in request.resource.data) || request.resource.data.vacanciesEnabled == false) &&
+            isAutoApproveOn() &&
+            isApprovedVerifiedOwnedBusiness(businessId)
+          )
+        );
 
-      allow update: if (isAdmin() && areImmutableFieldsUnchanged(['id']) && isValidPublicDirectory(request.resource.data, businessId)) || (
-        isAuthenticated() &&
-        isDocOwner() &&
-        uidNotModified() &&
-        areImmutableFieldsUnchanged(['id', 'ownerUid', 'featured', 'sponsored']) &&
-        (
-          (!('vacanciesEnabled' in resource.data) && (!('vacanciesEnabled' in request.resource.data) || request.resource.data.vacanciesEnabled == false)) ||
-          ('vacanciesEnabled' in resource.data && 'vacanciesEnabled' in request.resource.data && (request.resource.data.vacanciesEnabled == resource.data.vacanciesEnabled || request.resource.data.vacanciesEnabled == false))
-        ) &&
-        request.resource.data.aadhaarVerified == true &&
-        isAutoApproveOn() &&
-        isValidPublicDirectory(request.resource.data, businessId) &&
-        isApprovedVerifiedOwnedBusiness(businessId)
-      );
+      allow update: if isAuthenticated() &&
+        isValidPublicDirectory(request.resource.data, businessId) && (
+          (isAdmin() && areImmutableFieldsUnchanged(['id'])) || (
+            isDocOwner() &&
+            uidNotModified() &&
+            areImmutableFieldsUnchanged(['id', 'ownerUid', 'featured', 'sponsored']) &&
+            (
+              (!('vacanciesEnabled' in resource.data) && (!('vacanciesEnabled' in request.resource.data) || request.resource.data.vacanciesEnabled == false)) ||
+              ('vacanciesEnabled' in resource.data && 'vacanciesEnabled' in request.resource.data && (request.resource.data.vacanciesEnabled == resource.data.vacanciesEnabled || request.resource.data.vacanciesEnabled == false))
+            ) &&
+            request.resource.data.aadhaarVerified == true &&
+            isAutoApproveOn() &&
+            isApprovedVerifiedOwnedBusiness(businessId)
+          )
+        );
 
       allow delete: if isAdmin() || isDocOwner();
     }
@@ -509,84 +393,82 @@ service cloud.firestore {
         || isAdmin()
         || isDocOwner();
 
-      allow create: if (isAdmin() && isValidBusiness(request.resource.data, businessId)) || (
-        isAuthenticated() &&
-        uidUnchanged() &&
-        request.resource.data.ownerUid == request.auth.uid &&
-        request.resource.data.featured == false &&
-        (!('sponsored' in request.resource.data) || request.resource.data.sponsored == false) &&
-        (!('vacanciesEnabled' in request.resource.data) || request.resource.data.vacanciesEnabled == false) &&
-        (!('vacanciesDurationDays' in request.resource.data) || request.resource.data.vacanciesDurationDays == 0) &&
-        (!('vacanciesExpiresAt' in request.resource.data) || request.resource.data.vacanciesExpiresAt == null) &&
-        (!('hasPendingEdit' in request.resource.data) || request.resource.data.hasPendingEdit == false) &&
-        (!('pendingDraft' in request.resource.data) || request.resource.data.pendingDraft == null) &&
-        (!('adminFeedback' in request.resource.data) || request.resource.data.adminFeedback == '') &&
-        (!('submittedAt' in request.resource.data) || request.resource.data.submittedAt == null) &&
-        isValidBusiness(request.resource.data, businessId) &&
-        (
-          (
-            isAutoApproveOn() &&
-            request.resource.data.status == 'approved' &&
-            request.resource.data.aadhaarVerified == true &&
-            request.resource.data.aadhaarVerification.verified == true
-          ) || (
-            !isAutoApproveOn() &&
-            request.resource.data.status == 'pending' &&
-            (!('approvedAt' in request.resource.data) || request.resource.data.approvedAt == null) &&
-            (!request.resource.data.aadhaarVerified || request.resource.data.aadhaarVerification.verified == true)
-          )
-        )
-      );
-
-      allow update: if (
-        isAdmin() &&
-        areImmutableFieldsUnchanged(['id', 'createdAt']) &&
-        isValidBusiness(request.resource.data, businessId)
-      ) || (
-        isAuthenticated() &&
-        isDocOwner() &&
-        uidNotModified() &&
-        areImmutableFieldsUnchanged([
-          'id', 'ownerUid', 'featured', 'sponsored',
-          'vacanciesEnabled', 'vacanciesDurationDays', 'vacanciesExpiresAt',
-          'createdAt', 'ownerEmail'
-        ]) &&
-        isValidBusiness(request.resource.data, businessId) &&
-        (
-          // Case 1: Auto-Approve Mode
-          (
-            isAutoApproveOn() &&
+      allow create: if isAuthenticated() &&
+        isValidBusiness(request.resource.data, businessId) && (
+          isAdmin() || (
+            uidUnchanged() &&
+            request.resource.data.ownerUid == request.auth.uid &&
+            request.resource.data.featured == false &&
+            (!('sponsored' in request.resource.data) || request.resource.data.sponsored == false) &&
+            (!('vacanciesEnabled' in request.resource.data) || request.resource.data.vacanciesEnabled == false) &&
+            (!('vacanciesDurationDays' in request.resource.data) || request.resource.data.vacanciesDurationDays == 0) &&
+            (!('vacanciesExpiresAt' in request.resource.data) || request.resource.data.vacanciesExpiresAt == null) &&
             (!('hasPendingEdit' in request.resource.data) || request.resource.data.hasPendingEdit == false) &&
             (!('pendingDraft' in request.resource.data) || request.resource.data.pendingDraft == null) &&
+            (!('adminFeedback' in request.resource.data) || request.resource.data.adminFeedback == '') &&
+            (!('submittedAt' in request.resource.data) || request.resource.data.submittedAt == null) &&
             (
-              (resource.data.status == 'rejected' && request.resource.data.status == 'rejected') ||
               (
-                resource.data.status in ['approved', 'pending', 'changes_requested'] &&
+                isAutoApproveOn() &&
                 request.resource.data.status == 'approved' &&
                 request.resource.data.aadhaarVerified == true &&
                 request.resource.data.aadhaarVerification.verified == true
+              ) || (
+                !isAutoApproveOn() &&
+                request.resource.data.status == 'pending' &&
+                (!('approvedAt' in request.resource.data) || request.resource.data.approvedAt == null) &&
+                (!request.resource.data.aadhaarVerified || request.resource.data.aadhaarVerification.verified == true)
               )
             )
-          ) ||
-          // Case 2: Manual Mode on an already-live listing -> draft fields only
-          (
-            !isAutoApproveOn() &&
-            resource.data.status == 'approved' &&
-            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hasPendingEdit', 'pendingDraft', 'updatedAt']) &&
-            request.resource.data.hasPendingEdit == true &&
-            request.resource.data.pendingDraft != null
-          ) ||
-          // Case 3: Manual Mode on a non-live listing -> stays pending
-          (
-            !isAutoApproveOn() &&
-            resource.data.status in ['pending', 'changes_requested'] &&
-            request.resource.data.status == 'pending' &&
-            (!('hasPendingEdit' in request.resource.data) || request.resource.data.hasPendingEdit == false) &&
-            (!('pendingDraft' in request.resource.data) || request.resource.data.pendingDraft == null) &&
-            (!request.resource.data.aadhaarVerified || request.resource.data.aadhaarVerification.verified == true)
           )
-        )
-      );
+        );
+
+      allow update: if isAuthenticated() &&
+        isValidBusiness(request.resource.data, businessId) && (
+          (isAdmin() && areImmutableFieldsUnchanged(['id', 'createdAt'])) || (
+            isDocOwner() &&
+            uidNotModified() &&
+            areImmutableFieldsUnchanged([
+              'id', 'ownerUid', 'featured', 'sponsored',
+              'vacanciesEnabled', 'vacanciesDurationDays', 'vacanciesExpiresAt',
+              'createdAt', 'ownerEmail'
+            ]) &&
+            (
+              // Case 1: Auto-Approve Mode
+              (
+                isAutoApproveOn() &&
+                (!('hasPendingEdit' in request.resource.data) || request.resource.data.hasPendingEdit == false) &&
+                (!('pendingDraft' in request.resource.data) || request.resource.data.pendingDraft == null) &&
+                (
+                  (resource.data.status == 'rejected' && request.resource.data.status == 'rejected') ||
+                  (
+                    resource.data.status in ['approved', 'pending', 'changes_requested'] &&
+                    request.resource.data.status == 'approved' &&
+                    request.resource.data.aadhaarVerified == true &&
+                    request.resource.data.aadhaarVerification.verified == true
+                  )
+                )
+              ) ||
+              // Case 2: Manual Mode on an already-live listing -> draft fields only
+              (
+                !isAutoApproveOn() &&
+                resource.data.status == 'approved' &&
+                request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hasPendingEdit', 'pendingDraft', 'updatedAt']) &&
+                request.resource.data.hasPendingEdit == true &&
+                request.resource.data.pendingDraft != null
+              ) ||
+              // Case 3: Manual Mode on a non-live listing -> stays pending
+              (
+                !isAutoApproveOn() &&
+                resource.data.status in ['pending', 'changes_requested'] &&
+                request.resource.data.status == 'pending' &&
+                (!('hasPendingEdit' in request.resource.data) || request.resource.data.hasPendingEdit == false) &&
+                (!('pendingDraft' in request.resource.data) || request.resource.data.pendingDraft == null) &&
+                (!request.resource.data.aadhaarVerified || request.resource.data.aadhaarVerification.verified == true)
+              )
+            )
+          )
+        );
 
       allow delete: if isAdmin() || isDocOwner();
     }
@@ -616,35 +498,33 @@ service cloud.firestore {
         || isAdmin()
         || isDocOwner();
 
-      allow create: if (isAdmin() && isValidVacancy(request.resource.data, vacancyId)) || (
-        isAuthenticated() &&
-        uidUnchanged() &&
-        request.resource.data.ownerUid == request.auth.uid &&
-        request.resource.data.status == 'pending' &&
-        (!('approvedAt' in request.resource.data) || request.resource.data.approvedAt == null) &&
-        (!('adminFeedback' in request.resource.data) || request.resource.data.adminFeedback == '') &&
-        isValidVacancy(request.resource.data, vacancyId) &&
-        isVacancyEligibleOwnedBusiness(request.resource.data.businessId) &&
-        (!request.resource.data.businessSponsored ||
-          ('sponsored' in get(/databases/$(database)/documents/businesses/$(request.resource.data.businessId)).data &&
-           get(/databases/$(database)/documents/businesses/$(request.resource.data.businessId)).data.sponsored == true))
-      );
+      allow create: if isAuthenticated() &&
+        isValidVacancy(request.resource.data, vacancyId) && (
+          isAdmin() || (
+            uidUnchanged() &&
+            request.resource.data.ownerUid == request.auth.uid &&
+            request.resource.data.status == 'pending' &&
+            (!('approvedAt' in request.resource.data) || request.resource.data.approvedAt == null) &&
+            (!('adminFeedback' in request.resource.data) || request.resource.data.adminFeedback == '') &&
+            isVacancyEligibleOwnedBusiness(request.resource.data.businessId) &&
+            (!request.resource.data.businessSponsored ||
+              ('sponsored' in get(/databases/$(database)/documents/businesses/$(request.resource.data.businessId)).data &&
+               get(/databases/$(database)/documents/businesses/$(request.resource.data.businessId)).data.sponsored == true))
+          )
+        );
 
-      allow update: if (
-        isAdmin() &&
-        areImmutableFieldsUnchanged(['id', 'businessId', 'ownerUid', 'createdAt']) &&
-        isValidVacancy(request.resource.data, vacancyId)
-      ) || (
-        isAuthenticated() &&
-        isDocOwner() &&
-        uidNotModified() &&
-        areImmutableFieldsUnchanged([
-          'id', 'businessId', 'ownerUid', 'businessSponsored',
-          'durationDays', 'expiresAt', 'approvedAt', 'adminFeedback', 'createdAt'
-        ]) &&
-        request.resource.data.status in ['closed', 'pending'] &&
-        isValidVacancy(request.resource.data, vacancyId)
-      );
+      allow update: if isAuthenticated() &&
+        isValidVacancy(request.resource.data, vacancyId) && (
+          (isAdmin() && areImmutableFieldsUnchanged(['id', 'businessId', 'ownerUid', 'createdAt'])) || (
+            isDocOwner() &&
+            uidNotModified() &&
+            areImmutableFieldsUnchanged([
+              'id', 'businessId', 'ownerUid', 'businessSponsored',
+              'durationDays', 'expiresAt', 'approvedAt', 'adminFeedback', 'createdAt'
+            ]) &&
+            request.resource.data.status in ['closed', 'pending']
+          )
+        );
 
       allow delete: if isAdmin() || isDocOwner();
     }
@@ -663,18 +543,15 @@ service cloud.firestore {
         isValidSupportTicket(request.resource.data, ticketId) &&
         isOwnedBusiness(request.resource.data.businessId);
 
-      allow update: if (
-        isAdmin() &&
-        areImmutableFieldsUnchanged(['id', 'businessId', 'ownerUid', 'createdAt']) &&
-        isValidSupportTicket(request.resource.data, ticketId)
-      ) || (
-        isAuthenticated() &&
-        isDocOwner() &&
-        uidNotModified() &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']) &&
-        request.resource.data.status == 'resolved' &&
-        isValidSupportTicket(request.resource.data, ticketId)
-      );
+      allow update: if isAuthenticated() &&
+        isValidSupportTicket(request.resource.data, ticketId) && (
+          (isAdmin() && areImmutableFieldsUnchanged(['id', 'businessId', 'ownerUid', 'createdAt'])) || (
+            isDocOwner() &&
+            uidNotModified() &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+            request.resource.data.status == 'resolved'
+          )
+        );
 
       allow delete: if isAdmin();
     }
