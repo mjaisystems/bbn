@@ -7,6 +7,8 @@ import BusinessProfilePage from './pages/BusinessProfilePage';
 import RegisterPage from './pages/RegisterPage';
 import MyBusinessPage from './pages/MyBusinessPage';
 import AdminPage from './pages/AdminPage';
+import VacanciesPage from './pages/VacanciesPage';
+import SupportPage from './pages/SupportPage';
 
 export default function App() {
   return (
@@ -17,9 +19,11 @@ export default function App() {
           <main className="flex-1">
             <Routes>
               <Route path="/" element={<HomePage />} />
+              <Route path="/vacancies" element={<VacanciesPage />} />
               <Route path="/business/:id" element={<BusinessProfilePage />} />
               <Route path="/register" element={<RegisterPage />} />
               <Route path="/my-business" element={<MyBusinessPage />} />
+              <Route path="/support" element={<SupportPage />} />
               <Route path="/admin" element={<AdminPage />} />
             </Routes>
           </main>

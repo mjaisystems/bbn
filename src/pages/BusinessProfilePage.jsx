@@ -15,26 +15,44 @@ import {
   ExternalLink,
   Megaphone,
   ShieldCheck,
+  Briefcase,
+  Clock,
 } from 'lucide-react';
-import { fetchBusinessById, toggleSponsoredBusiness } from '../services/backend';
+import {
+  fetchBusinessById,
+  fetchVacanciesForBusiness,
+  toggleSponsoredBusiness,
+  setBusinessVacancyAccess,
+  isBusinessVacancyAccessActive,
+} from '../services/backend';
 import { useAuth } from '../context/AuthContext';
 
 export default function BusinessProfilePage() {
   const { id } = useParams();
   const { user } = useAuth();
   const [business, setBusiness] = useState(null);
+  const [vacancies, setVacancies] = useState([]);
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
   const [inquiryNote, setInquiryNote] = useState('');
   const [savingSponsored, setSavingSponsored] = useState(false);
   const [sponsoredFeedback, setSponsoredFeedback] = useState('');
+  const [vacancyDays, setVacancyDays] = useState(30);
+  const [savingVacancyAccess, setSavingVacancyAccess] = useState(false);
+  const [vacancyFeedback, setVacancyFeedback] = useState('');
 
   useEffect(() => {
     let active = true;
     setLoading(true);
-    fetchBusinessById(id)
-      .then((data) => {
-        if (active) setBusiness(data);
+    Promise.all([fetchBusinessById(id), fetchVacanciesForBusiness(id)])
+      .then(([data, vacList]) => {
+        if (active) {
+          setBusiness(data);
+          setVacancies(vacList || []);
+          if (data?.vacanciesDurationDays) {
+            setVacancyDays(data.vacanciesDurationDays);
+          }
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -132,6 +150,32 @@ export default function BusinessProfilePage() {
       setSavingSponsored(false);
     }
   };
+
+  const handleVacancyAccessChange = async (enabled, customDays = vacancyDays) => {
+    if (!user?.isAdmin || !business || savingVacancyAccess) return;
+    setSavingVacancyAccess(true);
+    setVacancyFeedback('');
+    try {
+      const updated = await setBusinessVacancyAccess(
+        business.id,
+        enabled,
+        customDays,
+        user
+      );
+      setBusiness(updated);
+      setVacancyFeedback(
+        enabled
+          ? `Vacancy posting unlocked for ${updated.vacanciesDurationDays} days.`
+          : 'Vacancy posting disabled for this business.'
+      );
+    } catch (err) {
+      setVacancyFeedback(err.message || 'Could not update vacancy access.');
+    } finally {
+      setSavingVacancyAccess(false);
+    }
+  };
+
+  const isVacancyUnlocked = isBusinessVacancyAccessActive(business);
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
@@ -259,6 +303,87 @@ export default function BusinessProfilePage() {
             )}
           </div>
 
+          {/* Open Vacancies at This Business */}
+          {vacancies.length > 0 && (
+            <div className="rounded-2xl border border-[#E8D7B9] bg-white p-6 shadow-xs">
+              <div className="mb-4 flex items-center justify-between gap-2">
+                <h2 className="font-display flex items-center gap-2 text-xl font-bold text-[#6B1D2F]">
+                  <Briefcase className="h-5 w-5 text-[#D97706]" />
+                  Open Vacancies ({vacancies.length})
+                </h2>
+                <Link
+                  to="/vacancies"
+                  className="text-xs font-semibold text-[#D97706] hover:underline"
+                >
+                  View All Vacancies &rarr;
+                </Link>
+              </div>
+              <div className="space-y-3">
+                {vacancies.map((vac) => {
+                  const applyWa = vac.applyWhatsapp
+                    ? `https://wa.me/${vac.applyWhatsapp}?text=${encodeURIComponent(
+                        `Namaste, I saw the vacancy for "${vac.title}" at ${business.businessName} on Bhudev Business Group and would like to apply.`
+                      )}`
+                    : null;
+                  return (
+                    <div
+                      key={vac.id}
+                      className="rounded-xl border border-[#E8D7B9] bg-[#FFFDF9] p-4"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="font-display text-base font-bold text-[#6B1D2F]">
+                          {vac.title}
+                        </h3>
+                        <div className="flex flex-wrap gap-1.5 text-[11px]">
+                          <span className="rounded-full bg-[#FBF4E9] px-2.5 py-0.5 font-semibold text-[#9A3412]">
+                            {vac.jobType}
+                          </span>
+                          <span className="rounded-full border border-[#E8D7B9] px-2.5 py-0.5 font-medium text-[#4A2C22]">
+                            {vac.workMode}
+                          </span>
+                        </div>
+                      </div>
+                      <p className="mt-1 text-xs text-[#6B4E3D]">
+                        {[vac.area, vac.city].filter(Boolean).join(', ')}
+                        {vac.experience ? ` • Exp: ${vac.experience}` : ''}
+                        {vac.salary ? ` • ${vac.salary}` : ''}
+                      </p>
+                      {vac.description && (
+                        <p className="mt-2 text-xs leading-relaxed text-[#3E2720]">
+                          {vac.description}
+                        </p>
+                      )}
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {applyWa && (
+                          <a
+                            href={applyWa}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                          >
+                            <MessageCircle className="h-3.5 w-3.5" />
+                            Apply on WhatsApp
+                          </a>
+                        )}
+                        {vac.applyEmail && (
+                          <a
+                            href={`mailto:${vac.applyEmail}?subject=${encodeURIComponent(
+                              `Application for ${vac.title}`
+                            )}`}
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#DFC9A6] px-3 py-1.5 text-xs font-semibold text-[#6B1D2F]"
+                          >
+                            <Mail className="h-3.5 w-3.5" />
+                            Apply via Email
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Photo Gallery */}
           {business.galleryUrls?.length > 0 && (
             <div className="rounded-2xl border border-[#E8D7B9] bg-white p-6 shadow-xs">
@@ -355,6 +480,74 @@ export default function BusinessProfilePage() {
                   {sponsoredFeedback}
                 </p>
               )}
+
+              {/* Admin Vacancy Posting Access Control */}
+              <div className="mt-4 border-t border-[#E8D7B9] pt-4">
+                <div className="flex items-center gap-2 text-xs font-bold text-[#6B1D2F]">
+                  <Briefcase className="h-4 w-4 text-[#D97706]" />
+                  Vacancy Posting Access
+                </div>
+
+                <fieldset className="mt-2 space-y-2" disabled={savingVacancyAccess}>
+                  <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-[#E8D7B9] bg-white px-3 py-2 text-xs font-semibold text-[#2A1810]">
+                    <input
+                      type="radio"
+                      name={`vacancy-access-${business.id}`}
+                      checked={!isVacancyUnlocked}
+                      onChange={() => handleVacancyAccessChange(false)}
+                      className="h-4 w-4 accent-[#6B1D2F]"
+                    />
+                    <span>Locked (Cannot Post Vacancies)</span>
+                  </label>
+
+                  <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-[#C89B3C] bg-amber-50/70 px-3 py-2 text-xs font-bold text-[#6B1D2F]">
+                    <input
+                      type="radio"
+                      name={`vacancy-access-${business.id}`}
+                      checked={isVacancyUnlocked}
+                      onChange={() => handleVacancyAccessChange(true, vacancyDays)}
+                      className="h-4 w-4 accent-[#D97706]"
+                    />
+                    <span>Unlocked for Configured Days</span>
+                  </label>
+                </fieldset>
+
+                <div className="mt-2.5 flex items-center gap-2">
+                  <Clock className="h-3.5 w-3.5 text-[#D97706]" />
+                  <input
+                    type="number"
+                    min={1}
+                    max={3650}
+                    value={vacancyDays}
+                    onChange={(e) => setVacancyDays(Number(e.target.value) || 30)}
+                    className="w-20 rounded-lg border border-[#DFC9A6] bg-white px-2.5 py-1 text-xs font-semibold text-[#2A1810]"
+                  />
+                  <span className="text-xs text-[#6B4E3D]">days</span>
+                  <button
+                    type="button"
+                    disabled={savingVacancyAccess}
+                    onClick={() => handleVacancyAccessChange(true, vacancyDays)}
+                    className="ml-auto rounded-lg bg-[#6B1D2F] px-3 py-1 text-xs font-semibold text-white hover:bg-[#4A111F]"
+                  >
+                    Apply
+                  </button>
+                </div>
+
+                {business.vacanciesExpiresAt && isVacancyUnlocked && (
+                  <p className="mt-1.5 text-[11px] text-[#6B4E3D]">
+                    Active until{' '}
+                    <strong>
+                      {new Date(business.vacanciesExpiresAt).toLocaleDateString()}
+                    </strong>
+                  </p>
+                )}
+
+                {vacancyFeedback && (
+                  <p className="mt-1.5 text-[11px] font-semibold text-emerald-800">
+                    {vacancyFeedback}
+                  </p>
+                )}
+              </div>
             </div>
           )}
 

@@ -339,6 +339,22 @@ export default function HomePage() {
             ))}
           </div>
         )}
+
+        {/* Promotional Note for Sponsored & Vacancies */}
+        <div className="mt-10 rounded-2xl border border-[#DFC9A6] bg-[#FFF8EC] p-5 text-center">
+          <p className="text-xs leading-relaxed text-[#4A2C22] sm:text-sm">
+            <strong>Grow with Bhudev Business Group:</strong> Registered businesses can{' '}
+            <Link to="/support" className="font-bold text-[#6B1D2F] underline hover:text-[#D97706]">
+              Contact Support
+            </Link>{' '}
+            to list their business as a <strong>Sponsored Business</strong> on the front screen or
+            to unlock <strong>Vacancy Posting</strong> under the{' '}
+            <Link to="/vacancies" className="font-bold text-[#6B1D2F] underline hover:text-[#D97706]">
+              Vacancies
+            </Link>{' '}
+            tab.
+          </p>
+        </div>
       </section>
     </div>
   );

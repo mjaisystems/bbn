@@ -165,3 +165,77 @@ export function filterAndRankBusinesses(businesses, query, categoryFilter = 'All
 
   return results;
 }
+
+export function buildVacancySearchCorpus(vac) {
+  const parts = [
+    vac.title,
+    vac.businessName,
+    vac.businessCategory,
+    vac.jobType,
+    vac.workMode,
+    vac.city,
+    vac.area,
+    vac.experience,
+    vac.salary,
+    Array.isArray(vac.skills) ? vac.skills.join(' ') : vac.skills,
+    vac.description,
+  ];
+  return normalizeText(parts.filter(Boolean).join(' '));
+}
+
+export function filterAndRankVacancies(
+  vacancies,
+  query,
+  jobTypeFilter = 'All',
+  workModeFilter = 'All',
+  cityFilter = 'All'
+) {
+  const tokens = tokenizeQuery(query);
+  const normPhrase = normalizeText(query);
+  const results = [];
+
+  for (const vac of vacancies) {
+    if (jobTypeFilter && jobTypeFilter !== 'All' && vac.jobType !== jobTypeFilter) {
+      continue;
+    }
+    if (workModeFilter && workModeFilter !== 'All' && vac.workMode !== workModeFilter) {
+      continue;
+    }
+    if (cityFilter && cityFilter !== 'All' && (vac.city || '').toLowerCase() !== cityFilter.toLowerCase()) {
+      continue;
+    }
+
+    const corpus = vac.searchCorpus || buildVacancySearchCorpus(vac);
+    if (tokens.length > 0 && !tokens.every((t) => corpus.includes(t))) {
+      continue;
+    }
+
+    let score = vac.businessSponsored ? 50 : 1;
+    if (tokens.length > 0) {
+      const titleNorm = normalizeText(vac.title);
+      const skillsNorm = normalizeText(Array.isArray(vac.skills) ? vac.skills.join(' ') : '');
+      const locNorm = normalizeText(`${vac.city || ''} ${vac.area || ''}`);
+      for (const tok of tokens) {
+        if (titleNorm.includes(tok)) score += 10;
+        if (skillsNorm.includes(tok)) score += 7;
+        if (locNorm.includes(tok)) score += 6;
+        if (corpus.includes(tok)) score += 2;
+      }
+      if (normPhrase && titleNorm.includes(normPhrase)) score += 20;
+    }
+
+    results.push({ vacancy: vac, score, tokens });
+  }
+
+  results.sort((a, b) => {
+    const aSpon = Boolean(a.vacancy.businessSponsored);
+    const bSpon = Boolean(b.vacancy.businessSponsored);
+    if (aSpon !== bSpon) return bSpon ? 1 : -1;
+    if (b.score !== a.score) return b.score - a.score;
+    return (b.vacancy.approvedAt || b.vacancy.createdAt || '').localeCompare(
+      a.vacancy.approvedAt || a.vacancy.createdAt || ''
+    );
+  });
+
+  return results;
+}

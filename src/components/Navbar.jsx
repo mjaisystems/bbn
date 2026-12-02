@@ -9,6 +9,7 @@ import {
   LogOut,
   LogIn,
   Search,
+  LifeBuoy,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -48,6 +49,10 @@ export default function Navbar() {
             <Search className="h-4 w-4" />
             Directory
           </NavLink>
+          <NavLink to="/vacancies" className={navLinkClass}>
+            <Briefcase className="h-4 w-4" />
+            Vacancies
+          </NavLink>
           <NavLink to="/register" className={navLinkClass}>
             <PlusCircle className="h-4 w-4" />
             Register Business
@@ -58,6 +63,10 @@ export default function Navbar() {
               My Business
             </NavLink>
           )}
+          <NavLink to="/support" className={navLinkClass}>
+            <LifeBuoy className="h-4 w-4" />
+            Contact Support
+          </NavLink>
           {user?.isAdmin && (
             <NavLink to="/admin" className={navLinkClass}>
               <ShieldCheck className="h-4 w-4" />
@@ -125,6 +134,14 @@ export default function Navbar() {
               Directory
             </NavLink>
             <NavLink
+              to="/vacancies"
+              onClick={() => setMobileOpen(false)}
+              className={navLinkClass}
+            >
+              <Briefcase className="h-4 w-4" />
+              Vacancies
+            </NavLink>
+            <NavLink
               to="/register"
               onClick={() => setMobileOpen(false)}
               className={navLinkClass}
@@ -142,6 +159,14 @@ export default function Navbar() {
                 My Business
               </NavLink>
             )}
+            <NavLink
+              to="/support"
+              onClick={() => setMobileOpen(false)}
+              className={navLinkClass}
+            >
+              <LifeBuoy className="h-4 w-4" />
+              Contact Support
+            </NavLink>
             {user?.isAdmin && (
               <NavLink
                 to="/admin"

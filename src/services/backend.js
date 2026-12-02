@@ -19,7 +19,7 @@ import {
   orderBy,
 } from 'firebase/firestore';
 import { auth, db, googleProvider, isFirebaseConfigured } from './firebaseClient';
-import { buildSearchCorpus } from './searchEngine';
+import { buildSearchCorpus, buildVacancySearchCorpus } from './searchEngine';
 import { SEED_BUSINESSES } from '../data/seedBusinesses';
 
 const STORAGE_KEYS = {
@@ -28,7 +28,16 @@ const STORAGE_KEYS = {
   USER: 'bbg_demo_user_v1',
   VETTING: 'bbg_vetting_private_v1',
   PUBLIC_CACHE: 'bbg_public_dir_cache_v1',
+  VACANCIES: 'bbg_vacancies_v1',
+  VACANCIES_CACHE: 'bbg_vacancies_cache_v1',
+  SUPPORT: 'bbg_support_tickets_v1',
 };
+
+export function isBusinessVacancyAccessActive(biz) {
+  if (!biz?.vacanciesEnabled) return false;
+  if (!biz.vacanciesExpiresAt) return true;
+  return new Date(biz.vacanciesExpiresAt).getTime() > Date.now();
+}
 
 const ADMIN_EMAILS = (import.meta.env.VITE_ADMIN_EMAILS || 'admin@bhudevbusiness.in')
   .split(',')
@@ -57,6 +66,7 @@ function toPublicSummary(biz) {
     logoUrl: biz.logoUrl || '/images/brand-emblem.jpg',
     featured: Boolean(biz.featured),
     sponsored: Boolean(biz.sponsored),
+    vacanciesEnabled: isBusinessVacancyAccessActive(biz),
     aadhaarVerified: Boolean(biz.aadhaarVerified),
     searchCorpus: buildSearchCorpus(biz),
     updatedAt: biz.updatedAt || new Date().toISOString(),
@@ -422,6 +432,9 @@ export async function submitNewBusiness(rawFormData, aadhaarResult, user, manual
     status,
     featured: false,
     sponsored: false,
+    vacanciesEnabled: false,
+    vacanciesDurationDays: 0,
+    vacanciesExpiresAt: null,
     hasPendingEdit: false,
     pendingDraft: null,
     adminFeedback: '',
@@ -825,4 +838,453 @@ export async function seedSampleDataToFirebase(user) {
   }
   invalidateDirectoryCache();
   return count;
+}
+
+// ============================================================
+// VACANCIES MANAGEMENT (Admin-Unlocked Window + Approval + Close)
+// ============================================================
+
+function loadLocalVacancies() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.VACANCIES);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveLocalVacancies(list) {
+  localStorage.setItem(STORAGE_KEYS.VACANCIES, JSON.stringify(list));
+}
+
+export function invalidateVacanciesCache() {
+  try {
+    sessionStorage.removeItem(STORAGE_KEYS.VACANCIES_CACHE);
+  } catch {
+    // ignore
+  }
+}
+
+function isVacancyLive(vac) {
+  if (!vac || vac.status !== 'approved') return false;
+  if (!vac.expiresAt) return true;
+  return new Date(vac.expiresAt).getTime() > Date.now();
+}
+
+export async function setBusinessVacancyAccess(businessId, enabled, durationDays = 30, user) {
+  if (!user?.isAdmin) {
+    throw new Error('Only admins can configure Vacancy Listing access.');
+  }
+  const existing = await fetchBusinessById(businessId);
+  if (!existing) throw new Error('Business not found.');
+
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const cleanDays = enabled ? Math.min(3650, Math.max(1, Number(durationDays) || 30)) : 0;
+  const expiresAt = enabled
+    ? new Date(now.getTime() + cleanDays * 86400000).toISOString()
+    : null;
+
+  const updated = {
+    ...existing,
+    vacanciesEnabled: Boolean(enabled),
+    vacanciesDurationDays: cleanDays,
+    vacanciesExpiresAt: expiresAt,
+    updatedAt: nowIso,
+  };
+
+  if (isFirebaseConfigured && db) {
+    await updateDoc(doc(db, 'businesses', businessId), {
+      vacanciesEnabled: Boolean(enabled),
+      vacanciesDurationDays: cleanDays,
+      vacanciesExpiresAt: expiresAt,
+      updatedAt: nowIso,
+    });
+    if (existing.status === 'approved') {
+      await setDoc(doc(db, 'public_directory', businessId), toPublicSummary(updated), {
+        merge: true,
+      });
+      invalidateDirectoryCache();
+    }
+    return updated;
+  }
+
+  const all = loadLocalBusinesses();
+  const idx = all.findIndex((b) => b.id === businessId);
+  if (idx !== -1) all[idx] = updated;
+  saveLocalBusinesses(all);
+  return updated;
+}
+
+export async function fetchPublicVacancies(forceRefresh = false) {
+  if (isFirebaseConfigured && db) {
+    if (!forceRefresh) {
+      try {
+        const cached = sessionStorage.getItem(STORAGE_KEYS.VACANCIES_CACHE);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Date.now() - parsed.ts < 60 * 1000) {
+            return parsed.items.filter(isVacancyLive);
+          }
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    const q = query(collection(db, 'vacancies'), where('status', '==', 'approved'));
+    const snap = await getDocs(q);
+    const items = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter(isVacancyLive);
+    try {
+      sessionStorage.setItem(
+        STORAGE_KEYS.VACANCIES_CACHE,
+        JSON.stringify({ ts: Date.now(), items })
+      );
+    } catch {
+      // ignore
+    }
+    return items;
+  }
+
+  return loadLocalVacancies().filter(isVacancyLive);
+}
+
+export async function fetchVacanciesForBusiness(businessId) {
+  if (!businessId) return [];
+  if (isFirebaseConfigured && db) {
+    const q = query(
+      collection(db, 'vacancies'),
+      where('businessId', '==', businessId),
+      where('status', '==', 'approved')
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter(isVacancyLive);
+  }
+  return loadLocalVacancies().filter(
+    (v) => v.businessId === businessId && isVacancyLive(v)
+  );
+}
+
+export async function fetchMyVacancies(uid) {
+  if (!uid) return [];
+  if (isFirebaseConfigured && db) {
+    const q = query(collection(db, 'vacancies'), where('ownerUid', '==', uid));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => ({ id: d.id, ...d.data() }))
+      .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+  }
+  return loadLocalVacancies()
+    .filter((v) => v.ownerUid === uid)
+    .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+}
+
+export async function submitNewVacancy(rawForm, business, user) {
+  if (!user?.uid) throw new Error('Please sign in first.');
+  if (!business || business.ownerUid !== user.uid) {
+    throw new Error('You can only post vacancies for your own approved business.');
+  }
+  if (business.status !== 'approved') {
+    throw new Error('Your business must be approved before posting vacancies.');
+  }
+  if (!isBusinessVacancyAccessActive(business)) {
+    throw new Error(
+      'Vacancy posting is not currently unlocked for this business. Please contact support to enable it.'
+    );
+  }
+
+  const skills = (
+    Array.isArray(rawForm.skills)
+      ? rawForm.skills
+      : String(rawForm.skills || '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+  )
+    .slice(0, 20)
+    .map((s) => String(s).slice(0, 80));
+
+  const now = new Date().toISOString();
+  const id = `vac-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+
+  const cleaned = {
+    title: String(rawForm.title || '').trim().slice(0, 140),
+    jobType: String(rawForm.jobType || 'Full-time').trim().slice(0, 50),
+    workMode: String(rawForm.workMode || 'On-site').trim().slice(0, 50),
+    city: String(rawForm.city || business.city || '').trim().slice(0, 100),
+    area: String(rawForm.area || business.area || '').trim().slice(0, 100),
+    experience: String(rawForm.experience || '').trim().slice(0, 80),
+    salary: String(rawForm.salary || '').trim().slice(0, 80),
+    skills,
+    description: String(rawForm.description || '').trim().slice(0, 4000),
+    applyWhatsapp: String(rawForm.applyWhatsapp || business.whatsapp || '')
+      .replace(/[^\d]/g, '')
+      .slice(0, 30),
+    applyEmail: String(rawForm.applyEmail || business.email || '').trim().slice(0, 200),
+  };
+
+  const record = {
+    id,
+    businessId: business.id,
+    businessName: business.businessName,
+    businessLogoUrl: business.logoUrl || '/images/brand-emblem.jpg',
+    businessCategory: business.category || 'Other Services',
+    businessSponsored: Boolean(business.sponsored),
+    ownerUid: user.uid,
+    ...cleaned,
+    status: 'pending',
+    durationDays: business.vacanciesDurationDays || 30,
+    expiresAt: business.vacanciesExpiresAt || null,
+    approvedAt: null,
+    adminFeedback: '',
+    searchCorpus: buildVacancySearchCorpus({
+      ...cleaned,
+      businessName: business.businessName,
+      businessCategory: business.category,
+    }).slice(0, 8000),
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  if (isFirebaseConfigured && db) {
+    await setDoc(doc(db, 'vacancies', id), record);
+    return record;
+  }
+
+  const all = loadLocalVacancies();
+  all.unshift(record);
+  saveLocalVacancies(all);
+  return record;
+}
+
+export async function closeVacancyByOwner(vacancyId, user) {
+  if (!user?.uid) throw new Error('Authentication required.');
+  const now = new Date().toISOString();
+
+  if (isFirebaseConfigured && db) {
+    await updateDoc(doc(db, 'vacancies', vacancyId), {
+      status: 'closed',
+      updatedAt: now,
+    });
+    invalidateVacanciesCache();
+    return;
+  }
+
+  const all = loadLocalVacancies();
+  const idx = all.findIndex((v) => v.id === vacancyId);
+  if (idx !== -1) {
+    all[idx] = { ...all[idx], status: 'closed', updatedAt: now };
+    saveLocalVacancies(all);
+  }
+}
+
+export async function deleteVacancy(vacancyId) {
+  if (isFirebaseConfigured && db) {
+    await deleteDoc(doc(db, 'vacancies', vacancyId));
+    invalidateVacanciesCache();
+    return;
+  }
+  const all = loadLocalVacancies().filter((v) => v.id !== vacancyId);
+  saveLocalVacancies(all);
+}
+
+export async function fetchAllVacanciesForAdmin() {
+  if (isFirebaseConfigured && db) {
+    const q = query(collection(db, 'vacancies'), orderBy('updatedAt', 'desc'));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  }
+  return loadLocalVacancies().sort((a, b) =>
+    (b.updatedAt || '').localeCompare(a.updatedAt || '')
+  );
+}
+
+export async function approveVacancy(vacancyId, durationDays, user) {
+  if (!user?.isAdmin) throw new Error('Admin access required.');
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const cleanDays = Math.min(3650, Math.max(1, Number(durationDays) || 30));
+  const expiresAt = new Date(now.getTime() + cleanDays * 86400000).toISOString();
+
+  if (isFirebaseConfigured && db) {
+    await updateDoc(doc(db, 'vacancies', vacancyId), {
+      status: 'approved',
+      durationDays: cleanDays,
+      expiresAt,
+      approvedAt: nowIso,
+      adminFeedback: '',
+      updatedAt: nowIso,
+    });
+    invalidateVacanciesCache();
+    return;
+  }
+
+  const all = loadLocalVacancies();
+  const idx = all.findIndex((v) => v.id === vacancyId);
+  if (idx !== -1) {
+    all[idx] = {
+      ...all[idx],
+      status: 'approved',
+      durationDays: cleanDays,
+      expiresAt,
+      approvedAt: nowIso,
+      adminFeedback: '',
+      updatedAt: nowIso,
+    };
+    saveLocalVacancies(all);
+  }
+}
+
+export async function rejectOrDisableVacancy(vacancyId, feedback, user) {
+  if (!user?.isAdmin) throw new Error('Admin access required.');
+  const nowIso = new Date().toISOString();
+  const note = String(feedback || 'Disabled by admin.').slice(0, 1000);
+
+  if (isFirebaseConfigured && db) {
+    await updateDoc(doc(db, 'vacancies', vacancyId), {
+      status: 'rejected',
+      adminFeedback: note,
+      updatedAt: nowIso,
+    });
+    invalidateVacanciesCache();
+    return;
+  }
+
+  const all = loadLocalVacancies();
+  const idx = all.findIndex((v) => v.id === vacancyId);
+  if (idx !== -1) {
+    all[idx] = {
+      ...all[idx],
+      status: 'rejected',
+      adminFeedback: note,
+      updatedAt: nowIso,
+    };
+    saveLocalVacancies(all);
+  }
+}
+
+// ============================================================
+// SUPPORT TICKETS (Registered Businesses <-> Admin)
+// ============================================================
+
+function loadLocalSupportTickets() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.SUPPORT);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveLocalSupportTickets(list) {
+  localStorage.setItem(STORAGE_KEYS.SUPPORT, JSON.stringify(list));
+}
+
+export async function submitSupportTicket({ business, topic, message }, user) {
+  if (!user?.uid) throw new Error('Please sign in first.');
+  if (!business || business.ownerUid !== user.uid) {
+    throw new Error('Only registered business owners can submit support requests.');
+  }
+  const cleanMsg = String(message || '').trim().slice(0, 3000);
+  if (!cleanMsg) throw new Error('Please describe your request.');
+
+  const now = new Date().toISOString();
+  const id = `sup-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+
+  const record = {
+    id,
+    businessId: business.id,
+    businessName: business.businessName,
+    ownerUid: user.uid,
+    ownerName: business.ownerName || user.displayName || 'Business Owner',
+    ownerEmail: String(user.email || business.email || '').slice(0, 200),
+    topic: String(topic || 'General Support').trim().slice(0, 150),
+    message: cleanMsg,
+    status: 'open',
+    adminReply: '',
+    repliedAt: null,
+    repliedBy: '',
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  if (isFirebaseConfigured && db) {
+    await setDoc(doc(db, 'support_tickets', id), record);
+    return record;
+  }
+
+  const all = loadLocalSupportTickets();
+  all.unshift(record);
+  saveLocalSupportTickets(all);
+  return record;
+}
+
+export async function fetchMySupportTickets(uid) {
+  if (!uid) return [];
+  if (isFirebaseConfigured && db) {
+    const q = query(collection(db, 'support_tickets'), where('ownerUid', '==', uid));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => ({ id: d.id, ...d.data() }))
+      .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+  }
+  return loadLocalSupportTickets()
+    .filter((t) => t.ownerUid === uid)
+    .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+}
+
+export async function fetchAllSupportTicketsForAdmin() {
+  if (isFirebaseConfigured && db) {
+    const q = query(collection(db, 'support_tickets'), orderBy('updatedAt', 'desc'));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  }
+  return loadLocalSupportTickets().sort((a, b) =>
+    (b.updatedAt || '').localeCompare(a.updatedAt || '')
+  );
+}
+
+export async function replyToSupportTicket(ticketId, replyText, nextStatus = 'replied', user) {
+  if (!user?.isAdmin) throw new Error('Admin access required.');
+  const cleanReply = String(replyText || '').trim().slice(0, 3000);
+  if (!cleanReply) throw new Error('Please write a reply message.');
+
+  const now = new Date().toISOString();
+  const payload = {
+    adminReply: cleanReply,
+    repliedAt: now,
+    repliedBy: String(user.email || 'admin').slice(0, 200),
+    status: nextStatus === 'resolved' ? 'resolved' : 'replied',
+    updatedAt: now,
+  };
+
+  if (isFirebaseConfigured && db) {
+    await updateDoc(doc(db, 'support_tickets', ticketId), payload);
+    return payload;
+  }
+
+  const all = loadLocalSupportTickets();
+  const idx = all.findIndex((t) => t.id === ticketId);
+  if (idx !== -1) {
+    all[idx] = { ...all[idx], ...payload };
+    saveLocalSupportTickets(all);
+  }
+  return payload;
+}
+
+export async function markTicketResolvedByOwner(ticketId) {
+  const now = new Date().toISOString();
+  if (isFirebaseConfigured && db) {
+    await updateDoc(doc(db, 'support_tickets', ticketId), {
+      status: 'resolved',
+      updatedAt: now,
+    });
+    return;
+  }
+  const all = loadLocalSupportTickets();
+  const idx = all.findIndex((t) => t.id === ticketId);
+  if (idx !== -1) {
+    all[idx] = { ...all[idx], status: 'resolved', updatedAt: now };
+    saveLocalSupportTickets(all);
+  }
 }
