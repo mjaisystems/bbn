@@ -18,7 +18,7 @@ rules_version = '2';
 //
 // Collection: public_directory
 // Document ID: {businessId}
-// Fields (22 required):
+// Fields (22 required, 1 optional):
 //   - id: string (required, == businessId, 1..100 chars, immutable)
 //   - ownerUid: string (required, 1..128 chars, immutable for owners)
 //   - ownerName: string (required, 1..120 chars)
@@ -38,6 +38,7 @@ rules_version = '2';
 //   - establishedYear: string (required, 0..20 chars)
 //   - logoUrl: string (required, 1..350000 chars)
 //   - featured: bool (required; owners cannot set true or modify)
+//   - sponsored: bool (optional; false or omitted on owner create, immutable for owners, admin-only)
 //   - aadhaarVerified: bool (required; must be true for owner writes)
 //   - searchCorpus: string (required, 0..10000 chars)
 //   - updatedAt: string (required, 10..64 chars)
@@ -45,7 +46,7 @@ rules_version = '2';
 // Collection: businesses
 // Document ID: {businessId}
 // Fields:
-//   - All 22 public summary fields above plus:
+//   - All 22 required public summary fields above plus:
 //   - ownerEmail: string (optional, 0..200 chars, immutable for owners)
 //   - address: string (required, 0..500 chars)
 //   - email: string (required, 0..200 chars)
@@ -53,6 +54,7 @@ rules_version = '2';
 //   - galleryUrls: list (required, <= 3 items)
 //   - status: string (required, 'approved' | 'pending' | 'changes_requested' | 'rejected')
 //   - featured: bool (required; false on owner create, immutable for owners)
+//   - sponsored: bool (optional; false or omitted on owner create, immutable for owners, admin-only)
 //   - hasPendingEdit: bool (optional)
 //   - pendingDraft: map | null (optional; 24-key draft payload)
 //   - adminFeedback: string (optional, 0..1000 chars)
@@ -170,7 +172,7 @@ service cloud.firestore {
           'id', 'ownerUid', 'ownerName', 'businessName', 'tagline', 'category',
           'services', 'keywords', 'description', 'city', 'area', 'state', 'pincode',
           'whatsapp', 'phone', 'samajChapter', 'establishedYear', 'logoUrl',
-          'featured', 'aadhaarVerified', 'searchCorpus', 'updatedAt'
+          'featured', 'sponsored', 'aadhaarVerified', 'searchCorpus', 'updatedAt'
         ]) &&
         hasRequiredFields(data, [
           'id', 'ownerUid', 'ownerName', 'businessName', 'tagline', 'category',
@@ -197,6 +199,7 @@ service cloud.firestore {
         data.establishedYear is string && data.establishedYear.size() <= 20 &&
         isValidImageValue(data.logoUrl, 350000) &&
         data.featured is bool &&
+        (!('sponsored' in data) || data.sponsored is bool) &&
         data.aadhaarVerified is bool &&
         data.searchCorpus is string && data.searchCorpus.size() <= 10000 &&
         isValidDateString(data.updatedAt);
@@ -248,7 +251,7 @@ service cloud.firestore {
           'category', 'services', 'keywords', 'description', 'city', 'area', 'state',
           'pincode', 'address', 'whatsapp', 'phone', 'email', 'website',
           'establishedYear', 'samajChapter', 'logoUrl', 'galleryUrls', 'status',
-          'featured', 'hasPendingEdit', 'pendingDraft', 'adminFeedback',
+          'featured', 'sponsored', 'hasPendingEdit', 'pendingDraft', 'adminFeedback',
           'aadhaarVerified', 'aadhaarVerification', 'searchCorpus',
           'createdAt', 'updatedAt', 'approvedAt', 'submittedAt'
         ]) &&
@@ -284,6 +287,7 @@ service cloud.firestore {
         data.galleryUrls is list && data.galleryUrls.size() <= 3 &&
         data.status in ['approved', 'pending', 'changes_requested', 'rejected'] &&
         data.featured is bool &&
+        (!('sponsored' in data) || data.sponsored is bool) &&
         (!('hasPendingEdit' in data) || data.hasPendingEdit is bool) &&
         (!('pendingDraft' in data) || data.pendingDraft == null || isValidPendingDraft(data.pendingDraft)) &&
         (!('adminFeedback' in data) || (data.adminFeedback is string && data.adminFeedback.size() <= 1000)) &&
@@ -337,6 +341,7 @@ service cloud.firestore {
         request.resource.data.ownerUid == request.auth.uid &&
         request.resource.data.aadhaarVerified == true &&
         request.resource.data.featured == false &&
+        (!('sponsored' in request.resource.data) || request.resource.data.sponsored == false) &&
         isAutoApproveOn() &&
         isValidPublicDirectory(request.resource.data, businessId) &&
         isApprovedVerifiedOwnedBusiness(businessId)
@@ -346,7 +351,7 @@ service cloud.firestore {
         isAuthenticated() &&
         isDocOwner() &&
         uidNotModified() &&
-        areImmutableFieldsUnchanged(['id', 'ownerUid', 'featured']) &&
+        areImmutableFieldsUnchanged(['id', 'ownerUid', 'featured', 'sponsored']) &&
         request.resource.data.aadhaarVerified == true &&
         isAutoApproveOn() &&
         isValidPublicDirectory(request.resource.data, businessId) &&
@@ -367,6 +372,7 @@ service cloud.firestore {
         uidUnchanged() &&
         request.resource.data.ownerUid == request.auth.uid &&
         request.resource.data.featured == false &&
+        (!('sponsored' in request.resource.data) || request.resource.data.sponsored == false) &&
         (!('hasPendingEdit' in request.resource.data) || request.resource.data.hasPendingEdit == false) &&
         (!('pendingDraft' in request.resource.data) || request.resource.data.pendingDraft == null) &&
         (!('adminFeedback' in request.resource.data) || request.resource.data.adminFeedback == '') &&
@@ -395,7 +401,7 @@ service cloud.firestore {
         isAuthenticated() &&
         isDocOwner() &&
         uidNotModified() &&
-        areImmutableFieldsUnchanged(['id', 'ownerUid', 'featured', 'createdAt', 'ownerEmail']) &&
+        areImmutableFieldsUnchanged(['id', 'ownerUid', 'featured', 'sponsored', 'createdAt', 'ownerEmail']) &&
         isValidBusiness(request.resource.data, businessId) &&
         (
           // Case 1: Auto-Approve Mode

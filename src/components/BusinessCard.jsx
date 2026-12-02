@@ -6,11 +6,13 @@ import {
   ArrowUpRight,
   Star,
   Sparkles,
+  Megaphone,
 } from 'lucide-react';
 import HighlightedText from './HighlightedText';
 
 export default function BusinessCard({ item }) {
   const { business, matchedIn, snippet, tokens } = item;
+  const isSponsored = Boolean(business.sponsored);
 
   const whatsappUrl = business.whatsapp
     ? `https://wa.me/${business.whatsapp}?text=${encodeURIComponent(
@@ -19,7 +21,13 @@ export default function BusinessCard({ item }) {
     : null;
 
   return (
-    <article className="group flex flex-col justify-between rounded-2xl border border-[#E8D7B9] bg-white p-5 shadow-xs transition duration-200 hover:-translate-y-0.5 hover:border-[#D97706]/60 hover:shadow-md">
+    <article
+      className={`group flex flex-col justify-between rounded-2xl border p-5 transition duration-200 hover:-translate-y-0.5 hover:shadow-md ${
+        isSponsored
+          ? 'border-[#C89B3C] bg-gradient-to-b from-[#FFFBF0] to-white shadow-sm hover:border-[#D97706]'
+          : 'border-[#E8D7B9] bg-white shadow-xs hover:border-[#D97706]/60'
+      }`}
+    >
       <div>
         <div className="flex items-start gap-3.5">
           <img
@@ -29,6 +37,12 @@ export default function BusinessCard({ item }) {
           />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
+              {isSponsored && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#6B1D2F] to-[#B45309] px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-white uppercase shadow-2xs">
+                  <Megaphone className="h-3 w-3" />
+                  Sponsored
+                </span>
+              )}
               {business.featured && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
                   <Star className="h-3 w-3 fill-amber-500 text-amber-500" />

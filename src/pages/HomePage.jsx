@@ -8,6 +8,7 @@ import {
   PlusCircle,
   MapPin,
   ShieldCheck,
+  Megaphone,
 } from 'lucide-react';
 import { fetchPublicDirectory } from '../services/backend';
 import { filterAndRankBusinesses, tokenizeQuery } from '../services/searchEngine';
@@ -66,6 +67,21 @@ export default function HomePage() {
       ),
     [businesses, queryText, selectedCategory, selectedCity]
   );
+
+  const isUnfilteredFrontView =
+    !queryText.trim() && selectedCategory === 'All' && selectedCity === 'All';
+
+  const sponsoredFrontItems = useMemo(() => {
+    if (!isUnfilteredFrontView) return [];
+    return filteredResults.filter((item) => Boolean(item.business.sponsored));
+  }, [filteredResults, isUnfilteredFrontView]);
+
+  const regularGridItems = useMemo(() => {
+    if (!isUnfilteredFrontView || sponsoredFrontItems.length === 0) {
+      return filteredResults;
+    }
+    return filteredResults.filter((item) => !item.business.sponsored);
+  }, [filteredResults, isUnfilteredFrontView, sponsoredFrontItems.length]);
 
   const clearAllFilters = () => {
     setQueryText('');
@@ -211,12 +227,44 @@ export default function HomePage() {
           ))}
         </div>
 
+        {/* Sponsored Showcase on Front Screen (when unfiltered) */}
+        {!loading && isUnfilteredFrontView && sponsoredFrontItems.length > 0 && (
+          <div className="mb-8 rounded-2xl border-2 border-[#C89B3C]/60 bg-gradient-to-br from-[#FFF8E8] via-[#FFFDF9] to-[#FBF2DE] p-5 shadow-xs sm:p-6">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-r from-[#6B1D2F] to-[#B45309] text-white shadow-2xs">
+                  <Megaphone className="h-4 w-4" />
+                </span>
+                <div>
+                  <h2 className="font-display text-lg font-extrabold text-[#6B1D2F] sm:text-xl">
+                    Sponsored Businesses
+                  </h2>
+                  <p className="text-xs text-[#6B4E3D]">
+                    Featured community partners highlighted on the front screen &amp; top of niche searches
+                  </p>
+                </div>
+              </div>
+              <span className="rounded-full border border-[#C89B3C] bg-white px-3 py-1 text-[11px] font-bold text-[#6B1D2F]">
+                {sponsoredFrontItems.length} Sponsored
+              </span>
+            </div>
+
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {sponsoredFrontItems.map((item) => (
+                <BusinessCard key={item.business.id} item={item} />
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Results Header */}
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-xl font-bold text-[#6B1D2F] sm:text-2xl">
               {queryText || selectedCategory !== 'All' || selectedCity !== 'All'
                 ? 'Filtered Business Profiles'
+                : sponsoredFrontItems.length > 0
+                ? 'More Verified Businesses'
                 : 'Live Verified Businesses'}
             </h2>
             <p className="text-xs text-[#6B4E3D]">
@@ -286,7 +334,7 @@ export default function HomePage() {
           </div>
         ) : (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredResults.map((item) => (
+            {regularGridItems.map((item) => (
               <BusinessCard key={item.business.id} item={item} />
             ))}
           </div>

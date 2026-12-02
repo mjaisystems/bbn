@@ -56,6 +56,7 @@ function toPublicSummary(biz) {
     establishedYear: biz.establishedYear || '',
     logoUrl: biz.logoUrl || '/images/brand-emblem.jpg',
     featured: Boolean(biz.featured),
+    sponsored: Boolean(biz.sponsored),
     aadhaarVerified: Boolean(biz.aadhaarVerified),
     searchCorpus: buildSearchCorpus(biz),
     updatedAt: biz.updatedAt || new Date().toISOString(),
@@ -420,6 +421,7 @@ export async function submitNewBusiness(rawFormData, aadhaarResult, user, manual
     ...cleaned,
     status,
     featured: false,
+    sponsored: false,
     hasPendingEdit: false,
     pendingDraft: null,
     adminFeedback: '',
@@ -770,6 +772,36 @@ export async function toggleFeaturedBusiness(id, featured) {
         featured: Boolean(featured),
         updatedAt: now,
       });
+      invalidateDirectoryCache();
+    }
+    return updated;
+  }
+
+  const all = loadLocalBusinesses();
+  const idx = all.findIndex((b) => b.id === id);
+  if (idx !== -1) all[idx] = updated;
+  saveLocalBusinesses(all);
+  return updated;
+}
+
+export async function toggleSponsoredBusiness(id, sponsored, user) {
+  if (!user?.isAdmin) {
+    throw new Error('Only admins can change Sponsored Listing status.');
+  }
+  const existing = await fetchBusinessById(id);
+  if (!existing) throw new Error('Business not found.');
+  const now = new Date().toISOString();
+  const nextSponsored = Boolean(sponsored);
+
+  const updated = { ...existing, sponsored: nextSponsored, updatedAt: now };
+
+  if (isFirebaseConfigured && db) {
+    await updateDoc(doc(db, 'businesses', id), {
+      sponsored: nextSponsored,
+      updatedAt: now,
+    });
+    if (existing.status === 'approved') {
+      await setDoc(doc(db, 'public_directory', id), toPublicSummary(updated), { merge: true });
       invalidateDirectoryCache();
     }
     return updated;

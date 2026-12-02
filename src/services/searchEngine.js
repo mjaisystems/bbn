@@ -156,6 +156,9 @@ export function filterAndRankBusinesses(businesses, query, categoryFilter = 'All
   }
 
   results.sort((a, b) => {
+    const aSponsored = Boolean(a.business.sponsored);
+    const bSponsored = Boolean(b.business.sponsored);
+    if (aSponsored !== bSponsored) return bSponsored ? 1 : -1;
     if (b.score !== a.score) return b.score - a.score;
     return (a.business.businessName || '').localeCompare(b.business.businessName || '');
   });

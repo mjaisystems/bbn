@@ -13,15 +13,21 @@ import {
   Building2,
   Check,
   ExternalLink,
+  Megaphone,
+  ShieldCheck,
 } from 'lucide-react';
-import { fetchBusinessById } from '../services/backend';
+import { fetchBusinessById, toggleSponsoredBusiness } from '../services/backend';
+import { useAuth } from '../context/AuthContext';
 
 export default function BusinessProfilePage() {
   const { id } = useParams();
+  const { user } = useAuth();
   const [business, setBusiness] = useState(null);
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
   const [inquiryNote, setInquiryNote] = useState('');
+  const [savingSponsored, setSavingSponsored] = useState(false);
+  const [sponsoredFeedback, setSponsoredFeedback] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -108,6 +114,25 @@ export default function BusinessProfilePage() {
     );
   };
 
+  const handleSponsoredChange = async (nextSponsored) => {
+    if (!user?.isAdmin || !business || savingSponsored) return;
+    setSavingSponsored(true);
+    setSponsoredFeedback('');
+    try {
+      const updated = await toggleSponsoredBusiness(business.id, nextSponsored, user);
+      setBusiness(updated);
+      setSponsoredFeedback(
+        nextSponsored
+          ? 'Marked as Sponsored — now shown on the front screen & top of niche searches.'
+          : 'Changed back to Standard listing.'
+      );
+    } catch (err) {
+      setSponsoredFeedback(err.message || 'Could not update Sponsored status.');
+    } finally {
+      setSavingSponsored(false);
+    }
+  };
+
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
       <div className="mb-5 flex items-center justify-between">
@@ -142,6 +167,12 @@ export default function BusinessProfilePage() {
               />
               <div className="flex-1">
                 <div className="flex flex-wrap items-center gap-2">
+                  {business.sponsored && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#6B1D2F] to-[#B45309] px-3 py-1 text-xs font-bold tracking-wide text-white uppercase shadow-2xs">
+                      <Megaphone className="h-3.5 w-3.5" />
+                      Sponsored
+                    </span>
+                  )}
                   <span className="rounded-lg bg-[#FBF4E9] px-3 py-1 text-xs font-semibold text-[#9A3412]">
                     {business.category}
                   </span>
@@ -283,6 +314,50 @@ export default function BusinessProfilePage() {
 
         {/* Right Contact & Inquiry Sidebar */}
         <aside className="space-y-5">
+          {user?.isAdmin && (
+            <div className="rounded-2xl border-2 border-[#C89B3C]/70 bg-[#FFFBF2] p-5 shadow-xs">
+              <div className="flex items-center gap-2 text-sm font-bold text-[#6B1D2F]">
+                <ShieldCheck className="h-4 w-4 text-[#D97706]" />
+                Admin Sponsored Control
+              </div>
+              <p className="mt-1 text-xs text-[#6B4E3D]">
+                Visible only in your admin session. Sponsored listings appear on the front
+                screen and at the top of niche searches.
+              </p>
+
+              <fieldset className="mt-3 space-y-2" disabled={savingSponsored}>
+                <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-[#E8D7B9] bg-white px-3 py-2 text-xs font-semibold text-[#2A1810] hover:bg-[#FBF4E9]">
+                  <input
+                    type="radio"
+                    name={`sponsored-profile-${business.id}`}
+                    checked={!business.sponsored}
+                    onChange={() => handleSponsoredChange(false)}
+                    className="h-4 w-4 accent-[#6B1D2F]"
+                  />
+                  <span>Standard Listing</span>
+                </label>
+
+                <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-[#C89B3C] bg-amber-50/70 px-3 py-2 text-xs font-bold text-[#6B1D2F] hover:bg-amber-100/70">
+                  <input
+                    type="radio"
+                    name={`sponsored-profile-${business.id}`}
+                    checked={Boolean(business.sponsored)}
+                    onChange={() => handleSponsoredChange(true)}
+                    className="h-4 w-4 accent-[#D97706]"
+                  />
+                  <Megaphone className="h-3.5 w-3.5 text-[#D97706]" />
+                  <span>Sponsored Listing (Front Screen + Niche Top)</span>
+                </label>
+              </fieldset>
+
+              {sponsoredFeedback && (
+                <p className="mt-2.5 text-[11px] font-semibold text-emerald-800">
+                  {sponsoredFeedback}
+                </p>
+              )}
+            </div>
+          )}
+
           <div className="sticky top-24 rounded-2xl border border-[#E8D7B9] bg-white p-6 shadow-sm">
             <h2 className="font-display text-xl font-bold text-[#6B1D2F]">
               Connect with Owner
