@@ -28,6 +28,7 @@ import {
   isBusinessVacancyAccessActive,
 } from '../services/backend';
 import BusinessForm from '../components/BusinessForm';
+import { formatDateTime } from '../utils/dateFormat';
 
 const STATUS_BADGES = {
   approved: {
@@ -356,6 +357,14 @@ export default function MyBusinessPage() {
                       </div>
                       <p className="mt-0.5 text-xs text-[#6B4E3D]">
                         {biz.category} • {[biz.area, biz.city].filter(Boolean).join(', ')}
+                      </p>
+                      <p className="mt-1 text-[11px] text-[#8C6D5A]">
+                        Registered: <strong>{formatDateTime(biz.createdAt)}</strong>
+                        {biz.approvedAt && (
+                          <>
+                            {' '}• Approved: <strong>{formatDateTime(biz.approvedAt)}</strong>
+                          </>
+                        )}
                       </p>
                       {biz.adminFeedback && (
                         <p className="mt-2 rounded-lg bg-orange-50 px-3 py-1.5 text-xs text-orange-900">

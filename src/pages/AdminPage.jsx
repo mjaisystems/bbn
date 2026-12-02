@@ -16,6 +16,9 @@ import {
   LifeBuoy,
   Clock,
   Send,
+  Download,
+  Upload,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -30,6 +33,7 @@ import {
   isBusinessVacancyAccessActive,
   setApprovalMode,
   seedSampleDataToFirebase,
+  restoreBusinessesFromBackup,
   fetchAllVacanciesForAdmin,
   approveVacancy,
   rejectOrDisableVacancy,
@@ -37,6 +41,11 @@ import {
   replyToSupportTicket,
 } from '../services/backend';
 import { isFirebaseConfigured } from '../services/firebaseClient';
+import { formatDateTime } from '../utils/dateFormat';
+import {
+  exportBusinessesToExcel,
+  parseBusinessesFromExcelFile,
+} from '../utils/excelBackup';
 
 export default function AdminPage() {
   const { user, approvalMode, setApprovalModeState, openAuthModal } = useAuth();
@@ -175,6 +184,36 @@ export default function AdminPage() {
     await loadAll();
   };
 
+  const [restoringBackup, setRestoringBackup] = useState(false);
+
+  const handleDownloadBackup = () => {
+    if (!user?.isAdmin) return;
+    exportBusinessesToExcel(businesses);
+    setStatusMessage(
+      `Downloaded Excel backup with ${businesses.length} business(es) (1 row per business, all fields in separate columns).`
+    );
+  };
+
+  const handleRestoreBackup = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !user?.isAdmin) return;
+    setRestoringBackup(true);
+    setStatusMessage('');
+    try {
+      const records = await parseBusinessesFromExcelFile(file, user.uid);
+      const count = await restoreBusinessesFromBackup(records, user);
+      setStatusMessage(
+        `Restored ${count} business(es) from Excel backup into the live database.`
+      );
+      await loadAll();
+    } catch (err) {
+      setStatusMessage(`Restore failed: ${err.message || 'Invalid backup file'}`);
+    } finally {
+      setRestoringBackup(false);
+    }
+  };
+
   if (!user || !user.isAdmin) {
     return (
       <div className="mx-auto max-w-xl px-4 py-16 text-center">
@@ -197,11 +236,27 @@ export default function AdminPage() {
     );
   }
 
-  const reviewQueue = businesses.filter(
-    (b) => b.status === 'pending' || b.status === 'changes_requested' || b.hasPendingEdit
+  const sortLatestFirst = (list, primaryKey = 'createdAt') =>
+    [...list].sort((a, b) =>
+      (b[primaryKey] || b.updatedAt || b.createdAt || '').localeCompare(
+        a[primaryKey] || a.updatedAt || a.createdAt || ''
+      )
+    );
+
+  const reviewQueue = sortLatestFirst(
+    businesses.filter(
+      (b) => b.status === 'pending' || b.status === 'changes_requested' || b.hasPendingEdit
+    ),
+    'updatedAt'
   );
-  const approvedList = businesses.filter((b) => b.status === 'approved');
-  const rejectedList = businesses.filter((b) => b.status === 'rejected');
+  const approvedList = sortLatestFirst(
+    businesses.filter((b) => b.status === 'approved'),
+    'approvedAt'
+  );
+  const rejectedList = sortLatestFirst(
+    businesses.filter((b) => b.status === 'rejected'),
+    'updatedAt'
+  );
   const activeBizList =
     tab === 'review' ? reviewQueue : tab === 'approved' ? approvedList : rejectedList;
 
@@ -349,6 +404,51 @@ export default function AdminPage() {
          ============================================================ */}
       {section === 'businesses' && (
         <>
+          {/* Admin-Only Excel Database Backup & Restore */}
+          <div className="mb-6 rounded-2xl border border-[#DFC9A6] bg-[#FFFBF2] p-4 shadow-2xs">
+            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+              <div className="flex items-start gap-3">
+                <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#6B1D2F] text-white">
+                  <FileSpreadsheet className="h-4 w-4" />
+                </span>
+                <div>
+                  <h2 className="font-display text-base font-bold text-[#6B1D2F]">
+                    Admin Database Backup &amp; Restore (Excel .xlsx)
+                  </h2>
+                  <p className="text-xs text-[#6B4E3D]">
+                    Download all {businesses.length} business records as a restore-ready Excel
+                    sheet (1 row per business, every field in its own column). Re-upload anytime to
+                    restore all businesses.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleDownloadBackup}
+                  disabled={businesses.length === 0}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-2xs hover:bg-emerald-700 disabled:opacity-50"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Download Excel Backup
+                </button>
+
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#6B1D2F] bg-white px-4 py-2 text-xs font-semibold text-[#6B1D2F] hover:bg-[#FBF4E9]">
+                  <Upload className="h-3.5 w-3.5" />
+                  {restoringBackup ? 'Restoring...' : 'Restore from Excel'}
+                  <input
+                    type="file"
+                    accept=".xlsx,.xls,.csv"
+                    disabled={restoringBackup}
+                    onChange={handleRestoreBackup}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+            </div>
+          </div>
+
           <div className="mb-5 flex flex-wrap gap-2">
             <button
               type="button"
@@ -449,6 +549,20 @@ export default function AdminPage() {
                           <strong>WhatsApp:</strong> {displayBiz.whatsapp} •{' '}
                           <strong>Services:</strong> {(displayBiz.services || []).join(', ')}
                         </p>
+
+                        <div className="flex flex-wrap gap-x-4 gap-y-1 rounded-lg bg-[#FAF5EE] px-2.5 py-1.5 text-[11px] text-[#5C3D2E]">
+                          <span>
+                            <strong>Registered:</strong> {formatDateTime(biz.createdAt)}
+                          </span>
+                          {biz.approvedAt && (
+                            <span>
+                              <strong>Approved:</strong> {formatDateTime(biz.approvedAt)}
+                            </span>
+                          )}
+                          <span>
+                            <strong>Updated:</strong> {formatDateTime(biz.updatedAt)}
+                          </span>
+                        </div>
 
                         {!biz.aadhaarVerified && (
                           <div className="pt-1">

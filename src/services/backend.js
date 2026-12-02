@@ -840,6 +840,44 @@ export async function seedSampleDataToFirebase(user) {
   return count;
 }
 
+export async function restoreBusinessesFromBackup(records, user) {
+  if (!user?.isAdmin) {
+    throw new Error('Only admins can restore businesses from backup.');
+  }
+  if (!Array.isArray(records) || records.length === 0) {
+    throw new Error('No valid business records found in backup.');
+  }
+
+  let restoredCount = 0;
+
+  if (isFirebaseConfigured && db) {
+    for (const rec of records) {
+      await setDoc(doc(db, 'businesses', rec.id), rec);
+      if (rec.status === 'approved') {
+        await setDoc(doc(db, 'public_directory', rec.id), toPublicSummary(rec));
+      } else {
+        try {
+          await deleteDoc(doc(db, 'public_directory', rec.id));
+        } catch {
+          // ignore if absent
+        }
+      }
+      restoredCount += 1;
+    }
+    invalidateDirectoryCache();
+    return restoredCount;
+  }
+
+  const existing = loadLocalBusinesses();
+  const byId = new Map(existing.map((b) => [b.id, b]));
+  for (const rec of records) {
+    byId.set(rec.id, rec);
+    restoredCount += 1;
+  }
+  saveLocalBusinesses([...byId.values()]);
+  return restoredCount;
+}
+
 // ============================================================
 // VACANCIES MANAGEMENT (Admin-Unlocked Window + Approval + Close)
 // ============================================================

@@ -26,6 +26,7 @@ import {
   isBusinessVacancyAccessActive,
 } from '../services/backend';
 import { useAuth } from '../context/AuthContext';
+import { formatShortDate } from '../utils/dateFormat';
 
 export default function BusinessProfilePage() {
   const { id } = useParams();
@@ -250,6 +251,12 @@ export default function BusinessProfilePage() {
                     <span className="inline-flex items-center gap-1">
                       <Calendar className="h-3.5 w-3.5 text-[#D97706]" />
                       Est. {business.establishedYear}
+                    </span>
+                  )}
+                  {(business.approvedAt || business.createdAt) && (
+                    <span className="inline-flex items-center gap-1">
+                      <Clock className="h-3.5 w-3.5 text-[#D97706]" />
+                      Listed {formatShortDate(business.approvedAt || business.createdAt)}
                     </span>
                   )}
                 </div>
