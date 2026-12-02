@@ -86,9 +86,10 @@ rules_version = '2';
 //   - searchCorpus: string (required, <= 10000 chars)
 //   - createdAt: string (required, immutable)
 //   - updatedAt: string (required)
-//   - durationDays: number | null (optional, 1..3650, immutable for owners)
-//   - expiresAt, approvedAt: string | null (optional, immutable for owners)
-//   - adminFeedback: string (optional, <= 1000 chars, immutable for owners)
+//   - durationDays: number | null (optional, 1..3650; matched to business vacanciesDurationDays on owner create, immutable for owners on update)
+//   - expiresAt: string | null (optional; matched to business vacanciesExpiresAt on owner create, immutable for owners on update)
+//   - approvedAt: string | null (optional; null on pending create, immutable for owners on update)
+//   - adminFeedback: string (optional, <= 1000 chars, empty on owner create, immutable for owners on update)
 //
 // Collection: support_tickets
 // Document ID: {ticketId}
@@ -160,6 +161,26 @@ service cloud.firestore {
         get(/databases/$(database)/documents/businesses/$(businessId)).data.ownerUid == request.auth.uid &&
         get(/databases/$(database)/documents/businesses/$(businessId)).data.status == 'approved' &&
         get(/databases/$(database)/documents/businesses/$(businessId)).data.vacanciesEnabled == true;
+    }
+
+    // Must only be called after isVacancyEligibleOwnedBusiness(data.businessId) confirms the business exists.
+    function hasValidOwnerVacancyConfig(data) {
+      let biz = get(/databases/$(database)/documents/businesses/$(data.businessId)).data;
+      return (!data.businessSponsored || ('sponsored' in biz && biz.sponsored == true)) &&
+        (
+          ('vacanciesExpiresAt' in biz && biz.vacanciesExpiresAt != null && 'expiresAt' in data && data.expiresAt == biz.vacanciesExpiresAt) ||
+          ((!('vacanciesExpiresAt' in biz) || biz.vacanciesExpiresAt == null) && (!('expiresAt' in data) || data.expiresAt == null))
+        ) &&
+        (
+          !('durationDays' in data) ||
+          data.durationDays == null ||
+          ('vacanciesDurationDays' in biz && biz.vacanciesDurationDays > 0 && data.durationDays == biz.vacanciesDurationDays) ||
+          ((!('vacanciesDurationDays' in biz) || biz.vacanciesDurationDays == 0) && data.durationDays <= 30)
+        );
+    }
+
+    function isStr(val, maxLen) {
+      return val is string && val.size() <= maxLen;
     }
 
     function isOwnedBusiness(businessId) {
@@ -295,18 +316,26 @@ service cloud.firestore {
           'applyEmail', 'status', 'searchCorpus', 'createdAt', 'updatedAt'
         ]) &&
         data.id == vacancyId &&
-        data.businessId is string && data.businessId.size() >= 1 &&
+        data.businessId is string && data.businessId.size() >= 1 && data.businessId.size() <= 128 &&
         data.businessName is string && data.businessName.size() >= 1 && data.businessName.size() <= 150 &&
         isValidImageValue(data.businessLogoUrl, 350000) &&
+        isStr(data.businessCategory, 100) &&
         data.businessSponsored is bool &&
-        data.ownerUid is string &&
+        data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        isStr(data.jobType, 60) && isStr(data.workMode, 60) &&
+        isStr(data.city, 120) && isStr(data.area, 120) &&
+        isStr(data.experience, 100) && isStr(data.salary, 100) &&
+        isStr(data.applyWhatsapp, 40) && isStr(data.applyEmail, 200) &&
+        isStr(data.createdAt, 50) && isStr(data.updatedAt, 50) &&
         data.skills is list && data.skills.size() <= 20 &&
         data.description is string && data.description.size() <= 5000 &&
         data.status in ['pending', 'approved', 'closed', 'rejected'] &&
         data.searchCorpus is string && data.searchCorpus.size() <= 10000 &&
         (!('durationDays' in data) || data.durationDays == null || (data.durationDays is number && data.durationDays >= 1 && data.durationDays <= 3650)) &&
-        (!('adminFeedback' in data) || (data.adminFeedback is string && data.adminFeedback.size() <= 1000));
+        (!('expiresAt' in data) || data.expiresAt == null || isStr(data.expiresAt, 50)) &&
+        (!('approvedAt' in data) || data.approvedAt == null || isStr(data.approvedAt, 50)) &&
+        (!('adminFeedback' in data) || isStr(data.adminFeedback, 1000));
     }
 
     function isValidSupportTicket(data, ticketId) {
@@ -503,13 +532,11 @@ service cloud.firestore {
           isAdmin() || (
             uidUnchanged() &&
             request.resource.data.ownerUid == request.auth.uid &&
-            request.resource.data.status == 'pending' &&
-            (!('approvedAt' in request.resource.data) || request.resource.data.approvedAt == null) &&
+            request.resource.data.status in ['approved', 'pending'] &&
+            (request.resource.data.status == 'approved' || !('approvedAt' in request.resource.data) || request.resource.data.approvedAt == null) &&
             (!('adminFeedback' in request.resource.data) || request.resource.data.adminFeedback == '') &&
             isVacancyEligibleOwnedBusiness(request.resource.data.businessId) &&
-            (!request.resource.data.businessSponsored ||
-              ('sponsored' in get(/databases/$(database)/documents/businesses/$(request.resource.data.businessId)).data &&
-               get(/databases/$(database)/documents/businesses/$(request.resource.data.businessId)).data.sponsored == true))
+            hasValidOwnerVacancyConfig(request.resource.data)
           )
         );
 
@@ -522,7 +549,12 @@ service cloud.firestore {
               'id', 'businessId', 'ownerUid', 'businessSponsored',
               'durationDays', 'expiresAt', 'approvedAt', 'adminFeedback', 'createdAt'
             ]) &&
-            request.resource.data.status in ['closed', 'pending']
+            resource.data.status != 'rejected' &&
+            (
+              request.resource.data.status == 'closed' ||
+              request.resource.data.status == 'pending' ||
+              (request.resource.data.status == 'approved' && isVacancyEligibleOwnedBusiness(resource.data.businessId))
+            )
           )
         );
 

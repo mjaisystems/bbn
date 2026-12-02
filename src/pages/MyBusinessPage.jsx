@@ -157,7 +157,7 @@ export default function MyBusinessPage() {
       await submitNewVacancy(vacForm, biz, user);
       setPostingForBizId(null);
       setBannerMessage(
-        'Vacancy submitted! It will appear on the public Vacancies tab once enabled by an Admin.'
+        'Vacancy published live! It is now visible on the Vacancies tab.'
       );
       await loadMine();
     } catch (err) {
@@ -632,7 +632,7 @@ export default function MyBusinessPage() {
                             disabled={savingVacancy}
                             className="rounded-xl bg-[#6B1D2F] px-5 py-2 text-xs font-semibold text-white hover:bg-[#4A111F] disabled:opacity-50"
                           >
-                            {savingVacancy ? 'Submitting...' : 'Submit Vacancy for Admin Approval'}
+                            {savingVacancy ? 'Publishing...' : 'Publish Vacancy Live'}
                           </button>
                         </div>
                       </form>

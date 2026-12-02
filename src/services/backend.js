@@ -1032,10 +1032,10 @@ export async function submitNewVacancy(rawForm, business, user) {
     businessSponsored: Boolean(business.sponsored),
     ownerUid: user.uid,
     ...cleaned,
-    status: 'pending',
+    status: 'approved',
     durationDays: business.vacanciesDurationDays || 30,
     expiresAt: business.vacanciesExpiresAt || null,
-    approvedAt: null,
+    approvedAt: now,
     adminFeedback: '',
     searchCorpus: buildVacancySearchCorpus({
       ...cleaned,
@@ -1048,6 +1048,7 @@ export async function submitNewVacancy(rawForm, business, user) {
 
   if (isFirebaseConfigured && db) {
     await setDoc(doc(db, 'vacancies', id), record);
+    invalidateVacanciesCache();
     return record;
   }
 

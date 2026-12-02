@@ -48,7 +48,7 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(true);
 
   const [tab, setTab] = useState('review'); // businesses subtab: 'review' | 'approved' | 'rejected'
-  const [vacTab, setVacTab] = useState('pending'); // vacancies subtab: 'pending' | 'approved' | 'other'
+  const [vacTab, setVacTab] = useState('approved'); // vacancies subtab: 'approved' | 'pending' | 'other'
   const [supTab, setSupTab] = useState('open'); // support subtab: 'open' | 'replied' | 'resolved'
 
   const [feedbackMap, setFeedbackMap] = useState({});

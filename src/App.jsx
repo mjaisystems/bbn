@@ -34,6 +34,17 @@ export default function App() {
             <p className="mt-1">
               100% Free Community Listing • Aadhaar Owner-Verified • Smart Full-Profile Search
             </p>
+            <p className="mt-2">
+              Website Created by{' '}
+              <a
+                href="https://www.mjaisystems.com"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-[#6B1D2F] underline hover:text-[#D97706]"
+              >
+                MJ AI Systems
+              </a>
+            </p>
           </footer>
           <AuthModal />
         </div>
